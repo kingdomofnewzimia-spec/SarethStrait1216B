@@ -1222,7 +1222,7 @@ function updateSunControls(){
     'Turn on Day and night under Living world to use moving sunlight.';
 }
 const groups=[
-    ['Terrain',[['topo','Contour lines'],['watercolor','Watercolor atlas'],['weather','Rain, snow, dust and mist'],['groundMist','Valley mist and rain bands'],['waterMotion','Water glints and ferry wakes']]],
+    ['Terrain',[['topo','Contour lines'],['watercolor','Watercolor atlas'],['weather','Rain, snow, dust and mist'],['groundMist','Valley mist and rain bands'],['waterMotion','Water shimmer and ripples']]],
     ['Clouds',[['realClouds','Realistic clouds'],['lowClouds','Low drifting clouds'],['cirrus','High cirrus'],['clearNames','Keep city names clear']]],
     ['Living world',[['settlements','Satellite city lights'],['hinterland','Rural lights at dusk and night'],['tradePins','Local services and collectibles'],['life','Ambient animation'],['sunCycle','Day and night']]],
     ['Transport',[['highways','Cart roads'],['railroads','Railways'],['ferries','Ferry lanes'],['skyLines','Skybridge routes']]],
@@ -3336,22 +3336,6 @@ if(fit<1){ctx.rotate(Math.atan2(dy,dx));ctx.moveTo(9,0);ctx.lineTo(-6,-6);ctx.li
  ctx.closePath();ctx.strokeStyle='#342716';ctx.lineWidth=5;ctx.stroke();ctx.strokeStyle='#f3d48e';ctx.lineWidth=2.5;ctx.stroke();if(fit<1){ctx.fillStyle='#f3d48e';ctx.fill();}ctx.restore();
 }
 const motionQuery=window.matchMedia('(prefers-reduced-motion: reduce)');
-function animatedWater(){return chartPrefs.waterMotion&&chartPrefs.life&&!motionQuery.matches&&!document.body.matches('.studio-low-motion,.inkStill');}
-let glints;
-function drawWater(center,g){
-if(!animatedWater()||!heightData)return;
-if(!glints){
-   glints=[];for(let y=20;y<MAP_H-10;y+=22)for(let x=12;x<MAP_W-12;x+=26){
-const px=x+(y*13+x*3)%13,py=y+(x*7+y)%11;
-if(heightData[py*MAP_W+px]===0&&heightData[py*MAP_W+px-3]===0&&heightData[py*MAP_W+px+3]===0)glints.push({x:px,y:py});
-}
-}
-const t=performance.now()/1650;ctx.save();ctx.strokeStyle='#d1f5ef';ctx.lineWidth=1.1*dpr;
-for(const q of glints){const p=projectPoint(q,center,g);if(p.x<0||p.y<0||p.x>canvas.width||p.y>canvas.height)continue;
-const pulse=Math.max(0,Math.sin(t+q.x*.43+q.y*.73));if(pulse<.7)continue;
-   ctx.globalAlpha=(pulse-.7)*.85;ctx.beginPath();ctx.moveTo(p.x-2*dpr,p.y);ctx.lineTo(p.x+3*dpr,p.y-.6*dpr);ctx.stroke();}
- ctx.restore();
-}
 function drawPlayer(center,g,pp){
 const P=projectPoint(pp,center,g); if(!P)return;
 const scale=altitudeVisualScaleAtPoint(pp);
@@ -3904,12 +3888,6 @@ function start(now){
 function sky(center){
 const w=canvas.width,h=canvas.height;
   a.save();
-if(dark>.05&&quality()&&chartPrefs.waterMotion&&glints){
-   a.globalAlpha=.38*dark;
-const {left,top,scale}=center.view;
-for(let i=0;i<glints.length;i+=3){const z=glints[i],x=left+z.x*scale,y=top+z.y*scale;if(x<0||x>w||y<0||y>h)continue;
-if(sin(time*.7+i)>.55){rect(x-2,y,5,1,ivory);rect(x,y-1,1,3,ivory)}}
-}
 if(gold){const {sunX,sunY}=frameLight,g=a.createLinearGradient(w*(.5+.5*sunX),h*(.5+.5*sunY),w*(.5-.5*sunX),h*(.5-.5*sunY));g.addColorStop(0,'#ffca73');g.addColorStop(1,'#b54c44');a.globalAlpha=gold*.23;rect(0,0,w,h,g)}
 if(dark){a.globalAlpha=dark*(chartPrefs.settlements?.84:.56);rect(0,0,w,h,'#071839')}
   a.restore();
@@ -3985,7 +3963,7 @@ const {left,top,scale}=center.view;
   window.House?.atmosphere(center.view);
   
   const film=world?.cinematic();
-  drawWater(center,g);miniature.sky(center);miniature.landscape(center);
+  miniature.sky(center);miniature.landscape(center);
   world?.landmarks();
   paintChartWeather(center,pp,performance.now());
   if(!film){blitRoutes(center);window.straitView?.paint(center.view)}
@@ -13670,8 +13648,13 @@ function ground(v){
  if(pref.detail&&quality>0&&S>1.24)terrain()
  if(quality>0&&S>.86&&(chartPrefs.sunCycle||wet>.08||white>.08))landLight()
  terrainLight.paint(a,X,Y,S,frameLight,rough)
+ if(chartPrefs.waterMotion&&motion){
+  waterField??=mapWater()
+  waterGlints()
+  if(quality>0&&S>1.18)wavelets()
+  if(quality&&chartPrefs.weather&&weather.rain>0)rainRings()
+ }
  if(pref.detail&&quality>0&&S>1.25)watercourses()
- if(quality>0&&S>1.18&&chartPrefs.waterMotion&&motion)wavelets()
  leave()
 }
 
@@ -13679,7 +13662,7 @@ function ground(v){
 // High zoom relief tiles are generated lazily from the original painted atlas.
 // All grain, planting, cliff hatching and bank edges stay fixed in world coordinates.
 const tiles=new Map(),size=112
-let tileKey='',channel=null
+let tileKey='',channel=null,channelBands=null
 function texture(tx,ty,density){
  const D=size*density,c=document.createElement('canvas')
  c.width=c.height=D
@@ -13772,23 +13755,10 @@ function landLight(){
   a.globalAlpha=.37*twilight
   rect(shade(W*(.5-.5*sunX),H*(.5-.5*sunY),W*(.5+.5*sunX),H*(.5+.5*sunY),'#57304d55','#d37c5d75','#ffc765bb'),0,0,W,H)
  }
- const left=floor(-X/S/9),top=floor(-Y/S/9)
  const winter=chartPrefs.sunCycle?max(0,-cos(season)):0,autumn=chartPrefs.sunCycle?max(0,-sin(season)):0
  coatLandscape('autumn',.39*autumn*(1-white))
  coatLandscape('wet',.23*wet*(1-white))
  coatLandscape('snow',max(.31*winter,.79*white))
- if(wet>.01&&white<.35&&S>1.6)for(let i=left;i<left+W/S/9+2;i++)for(let j=top;j<top+H/S/9+2;j++){
-  const n=i*671+j*103,x=(i+seed(n))*9,y=(j+seed(n+1))*9,k=sample(x,y),h=heightData[k]
-  if(h<3)continue
-  const u=X+x*S,v=Y+y*S
-  if(h<65&&abs(h-heightData[sample(x+4,y-3)])<4&&seed(n+6)<.16){
-    const shine=wet*(1-ramp(0,.35,white))*(.72+.26*sin(t*2+n))
-    a.globalAlpha=.66*shine
-    oval('#1939429c',u,v,2.3*S,.63*S,-.14)
-    a.globalAlpha=.54*shine
-    stroke(gold>.2?'#ffe4b6':'#cee7f2',.63,u-1.7*S,v+.3*S,u+.4*S,v)
-  }
- }
  a.globalAlpha=1
  if(twilight>.02){
   const x=W*(.5+.46*sunX)
@@ -13809,17 +13779,18 @@ function watercourses(){
  const pts=channel
  a.save();a.translate(X,Y);a.scale(S,S)
  // The main channel widens into sandbars. Every vertex remains on the existing sailing line.
- const band=(width,c)=>{
-  a.beginPath()
-  for(let sign of [1,-1])for(let i=0;i<pts.length;i++){
-   const p=pts[sign===1?i:pts.length-1-i]
-   const z=(p.wide+width+.63*sin(p.i*.5+sign))*sign
-   a.lineTo(p.x-z*p.s,p.y+z*p.c)
-  }
-  a.closePath();a.fillStyle=c;a.fill()
- }
- band(3,'#89773538');band(1.65,'#736c395b');band(.71,'#c9b773a6');band(.24,'#edd498ba')
- band(0,'#619584');band(-.64,'#397d75');band(-1.5,'#24636b');band(-2.55,'#15495ba8')
+ channelBands??=[[3,'#89773538'],[1.65,'#736c395b'],[.71,'#c9b773a6'],[.24,'#edd498ba'],
+  [0,'#619584'],[-.64,'#397d75'],[-1.5,'#24636b'],[-2.55,'#15495ba8']].map(([width,color])=>{
+   const path=new Path2D()
+   for(const sign of [1,-1])for(let i=0;i<pts.length;i++){
+    const p=pts[sign===1?i:pts.length-1-i]
+    const z=(p.wide+width+.63*sin(p.i*.5+sign))*sign
+    path.lineTo(p.x-z*p.s,p.y+z*p.c)
+   }
+   path.closePath()
+   return {path,color}
+  })
+ for(const band of channelBands){a.fillStyle=band.color;a.fill(band.path)}
  for(const p of pts){
   const n=p.i
   if(!inView(X+p.x*S,Y+p.y*S,S*18))continue
@@ -13839,38 +13810,140 @@ function watercourses(){
     }
    }
   }
-  for(let k=0;k<9;k++){
-   const m=r()*2-1,b=m*(p.wide-.4),u=r()*3.2+lapse(t*.66+n*.35+k)-1
-   stroke(k%2?'#a5d4c14d':'#001f3955',.12+r()*.12,u-1,b,u+r()*2.3,b+sin(m+t)*.15)
-  }
   a.restore()
+ }
+ if(chartPrefs.waterMotion&&motion){
+  // Use the interior of the river itself. These bands also follow bends,
+  // where a rectangle around the ferry would include dry ground.
+  a.clip(channelBands[4].path)
+  a.clip(channelBands[6].path)
+  for(const p of pts){
+   if(!inView(X+p.x*S,Y+p.y*S,S*18))continue
+   const n=p.i,r=rand(n*1423+1)
+   a.save();a.translate(p.x,p.y);a.rotate(p.th)
+   for(let k=0;k<9;k++){
+    const m=r()*2-1,b=m*(p.wide-.4),u=r()*3.2+.65*sin(t*.66+n*.35+k)-1
+    stroke(k%2?'#a5d4c14d':'#001f3955',.12+r()*.12,u-1,b,u+r()*2.3,b+sin(m+t)*.15)
+   }
+   a.restore()
+  }
+  if(chartPrefs.weather&&weather.rain>0){
+   a.setTransform(dpr,0,0,dpr,0,0)
+   rainRings(true)
+  }
  }
  a.restore()
 }
-const lapse=x=>sin(x)*.65
 function inView(x,y,edge=36){return x>-edge&&x<W+edge&&y>-edge&&y<H+edge}
+// Water on the painted chart. Zero elevation alone also picks up dark cliffs.
+// Flood only from known open water, using the untinted atlas so light, snow,
+// chart preferences and zoom cannot move a shoreline.
+function mapWater(){
+ const w=MAP_W,h=MAP_H,field=new Uint8Array(w*h),queue=[]
+ function visit(i){
+  if(field[i]||heightData[i]>9)return
+  const j=i*4,r=defaultAtlas[j],g=defaultAtlas[j+1],b=defaultAtlas[j+2]
+  if(g-r<42||b-r<30||g<51||b<52||g-b>=42)return
+  field[i]=255;queue.push(i)
+ }
+ const sources=[
+  [1013,654],[970,155],[990,1080], // open strait and its approaches
+  [347,103],[473,228],[189,297],[237,185],[315,231],[470,161],[217,347], // highland lakes
+  [61,546],[467,742],[413,958],[450,953], // western rivers and basin
+  [817,957],[710,993],[838,1069],[861,1032],[731,1092],[865,990],[761,1001] // delta
+ ]
+ for(const [x,y] of sources)visit(y*w+x)
+ for(let j=0;j<queue.length;j++){
+  const i=queue[j],x=i%w
+  if(x>0)visit(i-1)
+  if(x<w-1)visit(i+1)
+  if(i>=w)visit(i-w)
+  if(i<w*(h-1))visit(i+w)
+ }
+ // Eight-neighbour distance to dry ground. A square smaller than this
+ // distance fits in the water, including around islands and narrow inlets.
+ field.fill(0,0,w);field.fill(0,w*(h-1))
+ for(let y=1;y<h-1;y++)field[y*w]=field[y*w+w-1]=0
+ for(let i=w;i<w*(h-1);i++)if(field[i])
+  field[i]=min(255,1+min(field[i-1],field[i-w-1],field[i-w],field[i-w+1]))
+ for(let i=w*(h-1)-1;i>=w;i--)if(field[i])
+  field[i]=min(field[i],1+min(field[i+1],field[i+w-1],field[i+w],field[i+w+1]))
+ return field
+}
+let waterField=null
+// Clearance in screen pixels at the actual moving mark. Leave a margin for
+// filtered shoreline pixels and antialiasing, then fade the last two pixels.
+function waterRoom(x,y){
+ if(x<1||y<1||x>=MAP_W-1||y>=MAP_H-1)return 0
+ const i=floor(y-.5)*MAP_W+floor(x-.5),u=fract(x-.5),v=fract(y-.5)
+ const top=blend(waterField[i],waterField[i+1],u)
+ const bottom=blend(waterField[i+MAP_W],waterField[i+MAP_W+1],u)
+ return max(0,(blend(top,bottom,v)-2)*S-1)
+}
+function waterGlints(){
+ const left=max(0,floor((-X/S-25)/26)),top=max(0,floor((-Y/S-31)/22))
+ const right=min(MAP_W,(W-X)/S+6),bottom=min(MAP_H,(H-Y)/S+6)
+ for(let i=left;i*26<right;i++)for(let j=top;j*22<bottom;j++){
+  const id=i*997+j,x=i*26+12+seed(id)*13,y=j*22+20+seed(id+1)*11
+  const fade=limit((waterRoom(x,y)-3.6)/2)
+  if(!fade)continue
+  const u=X+x*S,v=Y+y*S,pulse=sin(t/1.65+x*.43+y*.73)
+  if(pulse>.7){
+   a.globalAlpha=fade*(pulse-.7)*.85
+   stroke('#d1f5ef',1.1,u-2,v,u+3,v-.6)
+  }
+  if(night>.05&&quality&&id%3===0&&sin(t*.7+id)>.55){
+   a.globalAlpha=fade*.38*night
+   rect('#fff1bb',u-2,v,5,1);rect('#fff1bb',u,v-1,1,3)
+  }
+ }
+ a.globalAlpha=1
+}
 function wavelets(){
  const left=floor(-X/S/8),top=floor(-Y/S/8),n=quality===2?5:3
  const mirrored=W*(.5+.33*frameLight.sunX)
  for(let i=left;i<left+W/S/8+2;i++)for(let j=top;j<top+H/S/8+2;j++){
   const id=i*991+j*769,x=(i+seed(id))*8,y=(j+seed(id+1))*8
-  if(!sea(x,y))continue
+  const room=waterRoom(x,y)
+  if(!room)continue
   const u=X+x*S,v=Y+y*S,phase=sin(t*1.44+id)
   const shine=limit(1-abs(u-mirrored)/(.17*W))*max(gold,night)
   for(let k=0;k<n;k++){
    const dx=u+sin(id*k+1)*S*4+phase*1.3,dy=v+cos(id+k)*S*4+sin(t+k)
-   const length=(2+.67*S)*(1+rough+shine)
-   a.globalAlpha=limit((.12+.13*sin(t*1.3+id+k))*(1+1.9*shine+rough))
-   stroke(k%2===0?(gold>.5?'#ffe39b':'#dafbff'):'#0a3043',.62+shine,dx-length,dy,dx,dy-.6-rough,dx+length,dy)
+   const width=.62+shine,space=waterRoom((dx-X)/S,(dy-Y)/S)-width*.5
+   const length=min(space,(2+.67*S)*(1+rough+shine))
+   if(length<2)continue
+   a.globalAlpha=limit((space-2)*.5)*limit((.12+.13*sin(t*1.3+id+k))*(1+1.9*shine+rough))
+   stroke(k%2===0?(gold>.5?'#ffe39b':'#dafbff'):'#0a3043',width,dx-length,dy,dx,dy-.6-rough,dx+length,dy)
   }
-  if(!sea(x+4,y+2)||!sea(x-4,y-2)){
-   a.globalAlpha=.35+.24*phase
-   for(let q=0;q<4;q++)oval('#e1f6d9',u+q*1.6,v+phase*2+sin(q),2.3,.71,-.3)
+  if(room<5*S)for(let q=0;q<4;q++){
+   const dx=u+q*1.6,dy=v+phase*2+sin(q)
+   const fade=limit((waterRoom((dx-X)/S,(dy-Y)/S)-2.3)*.5)
+   if(!fade)continue
+   a.globalAlpha=fade*(.35+.24*phase)
+   oval('#e1f6d9',dx,dy,2.3,.71,-.3)
   }
  }
  a.globalAlpha=1
 }
-
+// Draw rain impacts below the riverbanks. The delta pass already has a
+// channel clip, while the open chart must fit the full ellipse on water.
+function rainRings(clipped=false){
+ const weight=limit(weather.rain*chartPrefs.storm/100)
+ if(weight<.001)return
+ const count=quality===2?189:83
+ a.save();a.strokeStyle='#e9fff8';a.lineWidth=.87
+ for(let i=0;i<count;i++){
+  const opacity=ramp(0,.27,weight-.73*i/count)
+  if(!opacity)break
+  const n=i+43,f=fract(t*1.83+seed(n*9)*3),px=seed(n+118)*W,py=seed(n+288)*H
+  const fade=clipped?1:limit((waterRoom((px-X)/S,(py-Y)/S)-5*f-.85)*.5)
+  if(!fade)continue
+  a.globalAlpha=.62*(1-f)*opacity*fade
+  a.beginPath();a.ellipse(px,py,5*f+.4,2*f+.23,0,0,tau);a.stroke()
+ }
+ a.restore()
+}
 
 const ink='#16242a',linen='#fff1c7'
 function lamp(x,y,c='#ffce65',power=1){
@@ -13963,22 +14036,9 @@ function swift(x,y,k,phase,c='#272727'){
  a.beginPath();a.moveTo(x-k,y-wing);a.quadraticCurveTo(x-k*.4,y-wing*.8-1,x,y);a.quadraticCurveTo(x+k*.4,y-wing*.84-1,x+k,y-wing)
  a.strokeStyle=c;a.lineWidth=max(.79,k*.21);a.stroke()
 }
-function wildlife(){
+function flyingBirds(){
  if(!motion||!pref.wildlife||!trip||night>.52||rough>.78)return
- const x=X+pp.x*S,y=Y+pp.y*S,q=fract(t/18+.24)
- if(mode==='ferry'&&!delta&&q<.55&&sea(pp.x,pp.y)){
-  a.save();a.translate(x,y);a.rotate(facing)
-  for(let i=0;i<3;i++){
-   const s=fract(t*.42+i*.34)
-   const u=-90+q*275+i*15,v=34+7*i+5*sin(t+i)
-   if(s<.6){
-    a.save();a.translate(u,v-5*sin(s/.6*PI));a.rotate(-cos(s/.6*PI)*.48)
-    shape('#24424c','M-8 1 Q-3 -3 1 -2 L-1 -5 Q3 -5 4 -2 L9 1Z');a.restore()
-   }
-   oval('#ddf6ee77',u-3,v,8,1)
-  }
-  a.restore()
- }
+ const x=X+pp.x*S,y=Y+pp.y*S
  const f=fract(t/(mode==='railroad'?11:20)+.15)
  if(f<.59)for(let j=0;j<6;j++){
   const h=j%2===1?1:-1
@@ -14094,7 +14154,7 @@ function landmarks(){
    else village(x,y,p.i,false,true)
   }
  }
- if(quality)wildlife();leave()
+ if(quality)flyingBirds();leave()
 }
 
 
@@ -14171,11 +14231,6 @@ function precipitation(kind,intensity){
   if(rain){
    const len=6+z*13
    stroke('#d7edf975',.45+.71*z,x,y,x+len*(.25+.19*wind),y+len)
-   const f=fract(t*1.83+z*3),px=u*W,py=v*H
-   if(sea((px-X)/S,(py-Y)/S)||delta&&abs(py-Y-pp.y*S)<14){
-    a.globalAlpha=.62*(1-f)*opacity;a.strokeStyle='#e9fff8';a.lineWidth=.87;a.beginPath()
-    a.ellipse(px,py,5*f+.4,2*f+.23,0,0,tau);a.stroke()
-   }
   }
  }
  a.restore()
@@ -14540,7 +14595,7 @@ function mount(){
  layers.id='voyageLayers'
  layers.innerHTML='<summary>Optional map illustrations</summary><p>Choose what appears on the chart and in Cinematic Journey.</p>'
  control('scenery','Farms, villages and scenery',false,layers)
- control('wildlife','Birds and dolphins',false,layers)
+ control('wildlife','Birds',false,layers)
  f.append(layers)
  const foot=document.createElement('details')
  foot.innerHTML='<summary>About the soundscape</summary><p>Ambient and travel recordings are mixed locally with original engine, axle, horn, whistle, bell and steam effects. Use the world and travel sliders here. The effects slider controls menu sounds and alerts. Mute all silences every channel.</p><p>Field recordings via Blanket · birds by kvgarlic, boat by Falcet, stream by gluckose, wind by felix.blume (CC0). Crickets by Lisa Redfern and fire by ezwa (public domain). Additional sounds via Moodist, under CC0 and the Pixabay Content License. Excerpts have been edited, looped and remixed.</p>'
