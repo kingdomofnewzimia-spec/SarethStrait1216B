@@ -1045,7 +1045,7 @@ const locate=document.createElement('button');
   camera.append(locate);
   fields.append(camera);
 const art=document.createElement('fieldset');
-  art.innerHTML='<legend>Atmosphere</legend><p id="skyReading"></p><p>Weather systems travel east-southeast. Pale wisps move ahead of darker banks. Orange and red warnings mean greater risk. Map effects can be turned off without changing travel conditions.</p><label>Detail<select data-chart="detail"><option value="0">Performance</option><option value="1">Balanced</option><option value="2">Cinematic</option></select></label><label>Weather strength<select data-chart="storm"><option value="35">Light</option><option value="80">Natural</option><option value="100">Dramatic</option></select></label><label>Night shading<select data-chart="night"><option value="40">Soft</option><option value="80">Moonlit</option><option value="100">Deep</option></select></label><p>City lights brighten at dusk. Scattered hamlets glow on low ground after sunset. At closer zoom, city notes show homes, deliveries, story stops and health advisories. Turn on Local services for transport links, markets and collectibles.</p><p>Performance reduces extra detail. Cinematic adds denser landscapes and weather. During travel, select Cinematic journey on the map to follow your party. Esc restores the chart.</p>';
+  art.innerHTML='<legend>Atmosphere</legend><p id="skyReading"></p><p>Weather systems travel east-southeast. Pale wisps move ahead of darker banks. Orange and red warnings mean greater risk. Map effects can be turned off without changing travel conditions.</p><label>Detail<select data-chart="detail"><option value="0">Performance</option><option value="1">Balanced</option><option value="2">Cinematic</option></select></label><label>Weather strength<select data-chart="storm"><option value="35">Light</option><option value="80">Natural</option><option value="100">Dramatic</option></select></label><label>Night shading<select data-chart="night"><option value="40">Soft</option><option value="80">Moonlit</option><option value="100">Deep</option></select></label><p>City lights brighten at dusk. Scattered hamlets glow on low ground after sunset. At closer zoom, city notes show homes, deliveries, story stops and health advisories. Turn on Local services for transport links, markets and collectibles.</p><p>Performance reduces extra detail. Cinematic adds finer terrain and weather effects. During travel, select Cinematic journey on the map to follow your party. Esc restores the chart.</p>';
   fields.append(art);
 for(const input of fields.querySelectorAll('select'))input.value=String(chartPrefs[input.dataset.chart]);
 function apply(){updateCloudControls();for(const key of Object.keys(chartDefaults)){const legacy=el(key+'Toggle');if(legacy)legacy.checked=!!chartPrefs[key];}}
@@ -3133,12 +3133,6 @@ const pulse=Math.max(0,Math.sin(t+q.x*.43+q.y*.73));if(pulse<.7)continue;
    ctx.globalAlpha=(pulse-.7)*.85;ctx.beginPath();ctx.moveTo(p.x-2*dpr,p.y);ctx.lineTo(p.x+3*dpr,p.y-.6*dpr);ctx.stroke();}
  ctx.restore();
 }
-function drawWake(center,g,pp){
-if(pp.passageMode!=='ferry'||!pp.tangent||!animatedWater())return;
-const p=projectPoint(pp,center,g);ctx.save();ctx.translate(p.x,p.y);ctx.rotate(Math.atan2(pp.tangent.y,pp.tangent.x));ctx.scale(dpr,dpr);
- ctx.strokeStyle='rgba(219,251,246,.72)';ctx.lineWidth=1.4;ctx.lineCap='round';
-for(const side of [-1,1]){ctx.beginPath();ctx.moveTo(-4,side*2);ctx.quadraticCurveTo(-11,side*3,-18,side*7);ctx.stroke();}ctx.restore();
-}
 function drawPlayer(center,g,pp){
 const P=projectPoint(pp,center,g); if(!P)return;
 const scale=altitudeVisualScaleAtPoint(pp);
@@ -3769,10 +3763,7 @@ const {left,top,scale}=center.view;
   const beneath=!film&&!chartPrefs.clearNames?drawCities(center,g,true):null;
   cloudDeck.render(center.view,chartWeatherLayer.phase);
   world?.sky();
-  if(!world?.travel(projectedPlayer)){
-    drawWake(center,g,pp);
-    drawPlayer(center,g,pp)
-  }
+  if(!world?.travel(projectedPlayer))drawPlayer(center,g,pp)
   if(!film){
    paintTrafficNames(beneath||drawCities(center,g,true),projectedPlayer);
    markDelivery(center,g);
@@ -6237,7 +6228,7 @@ const P=projectPoint(pp,center,g);
 if(!P)return;
 const scale=altitudeVisualScaleAtPoint(pp);
 const elev=displayedElevationMetersAtPoint(pp);
-const r=Math.max(10,11.5*scale);
+const r=Math.max(10,11.5*scale)*dpr;
 const avIdx=Math.max(0,Math.min(AVATAR_COUNT-1,Number(state.character?.avatarIndex)||0));
 const img=__playerAvatarCanvasImage(avIdx);
 
@@ -6986,7 +6977,7 @@ const P=projectPoint(pp,center,g);
 if(!P)return;
 const scale=altitudeVisualScaleAtPoint(pp);
 const elev=displayedElevationMetersAtPoint(pp);
-const r=Math.max(10,11.5*scale);
+const r=Math.max(10,11.5*scale)*dpr;
 const avIdx=Math.max(0,Math.min(AVATAR_COUNT-1,Number(state.character?.avatarIndex)||0));
 
 const pinY=P.y;
@@ -9422,7 +9413,7 @@ function lights(v){
 const night=frameLight.night;if(night<.01||!miniature.quality()||!miniature.moving()||prefs.still||!chartPrefs.sunCycle)return;
  lanes??=ROUTES.filter(r=>['highway','railroad'].includes(r.type)&&r.alignment?.length>1).map(r=>r.alignment.map(([x,y])=>({x,y})));
 const {left,top,scale}=v,w=canvas.width,h=canvas.height,t=raceTime();ctx.save();
-if(scale>=3&&!prefs.quiet)for(let i=0;i<lanes.length;i++){
+if(scale>=3&&!prefs.quiet&&window.PassageWorld?.passing())for(let i=0;i<lanes.length;i++){
 const pts=lanes[i],p=positionOnLegs(pts,(i*.618+t/(12+i%18))%1),x=left+p.x*scale,y=top+p.y*scale;
 if(x<0||x>w||y<0||y>h)continue;
  ctx.fillStyle='#ffe5a0';ctx.globalAlpha=.48*night;ctx.beginPath();ctx.arc(x,y,.85*dpr,0,7);ctx.fill()}
@@ -13292,7 +13283,9 @@ const limit=(v,l=0,h=1)=>max(l,min(h,v)),blend=(x,y,f)=>x+(y-x)*f
 const fract=x=>x-floor(x),seed=v=>fract(sin(v*83.137+41.81)*15302.571)
 function rand(n){let x=n|0;return ()=>((x=(Math.imul(1664525,x)+1013904223)|0)>>>0)/4294967296}
 const $=id=>document.getElementById(id)
-const defaults={environment:58,vehicles:66,duck:true,follow:true,icons:true,detail:true,flashes:true,wild:true,animated:true}
+// Keep prior sound and terrain choices. Illustrated layers require an explicit opt-in.
+const defaults={environment:58,vehicles:66,duck:true,follow:true,detail:true,flashes:true,animated:true,
+ showVehicle:false,scenery:false,passing:false,wildlife:false}
 const prefKey='sareth.world.controls',pref={...defaults}
 try{const p=JSON.parse(localStorage.getItem(prefKey));for(const k in defaults)if(typeof p?.[k]===typeof defaults[k])pref[k]=typeof defaults[k]==='number'?limit(p[k],0,100):p[k]}catch{}
 const store=()=>{try{localStorage.setItem(prefKey,JSON.stringify(pref))}catch{}}
@@ -13371,7 +13364,9 @@ function camera(p,normal){
  if(!trip||!mode||!motion||(!pref.follow&&!film)||(!film&&window.straitView?.eye))return null
  const blendIn=1-Math.exp(-dt*3.2)
  close=blend(close,film?1:0,blendIn)
- const scale=blend(normal,max(normal,min(6.25,max(3.4,canvas.width/dpr/226))*dpr),close)
+ const width=canvas.width/dpr
+ const framing=pref.showVehicle?limit(width/226,3.4,6.25):limit(width/395,2.6,4.2)
+ const scale=blend(normal,max(normal,framing*dpr),close)
  const reach=min(canvas.width,canvas.height*1.2)*(.064+.047*close)*min(1,progress*18,(1-progress)*18)
  leadX=blend(leadX,cos(facing)*reach,blendIn);leadY=blend(leadY,sin(facing)*reach*.68,blendIn)
  return {scale,eye:{x:p.x+leadX/scale,y:p.y+leadY/scale}}
@@ -13407,7 +13402,9 @@ function texture(tx,ty,density){
   const q=grain+(sh||0)
   data[k]+=q;data[k+1]+=q;data[k+2]+=q*.85
  }
- b.putImageData(frame,0,0);b.scale(density,density)
+ b.putImageData(frame,0,0)
+ if(!pref.scenery)return c
+ b.scale(density,density)
  for(let i=0;i<2350;i++){
   const x=random()*size,y=random()*size,j=sample(ox+x,oy+y),h=heightData[j]
   if(!h)continue
@@ -13426,7 +13423,7 @@ function texture(tx,ty,density){
 }
 function terrain(){
  const density=quality===2&&S>2.3?4:2
- const id=chartKey+'-'+density
+ const id=chartKey+'-'+density+'-'+pref.scenery
  if(tileKey!==id){tiles.clear();tileKey=id}
  const span=size*S
  const sx=max(0,floor(-X/span)),ex=min(Math.ceil(MAP_W/size),Math.ceil((W-X)/span))
@@ -13538,7 +13535,7 @@ function watercourses(){
   }
   a.closePath();a.fillStyle=c;a.fill()
  }
- band(3,'#89773562');band(1.65,'#736c39aa');band(.71,'#d7b567db');band(.24,'#f2d994d7')
+ band(3,'#89773538');band(1.65,'#736c395b');band(.71,'#c9b773a6');band(.24,'#edd498ba')
  band(0,'#619584');band(-.64,'#397d75');band(-1.5,'#24636b');band(-2.55,'#15495ba8')
  for(const p of pts){
   const n=p.i
@@ -13549,6 +13546,7 @@ function watercourses(){
    const edge=p.wide+.63*sin(n*.5+sign)
    const f=sign*edge
    stroke('#fff1b7a6',.19,-1.4,f,.8,f+.15)
+   if(!pref.scenery)continue
    for(let k=0;k<5;k++){
     const x=r()*2.5-1.25,y=(edge+r()*4+.32)*sign
     if(r()>.34){
@@ -13817,9 +13815,19 @@ function consist(scale,cart){
  }
 }
 function travel(P){
- if(!trip||!mode||!P||(!film&&!pref.icons))return false
+ if(!trip||!mode||!P||(!film&&!pref.showVehicle))return false
  enter()
  const x=P.x/dpr,y=P.y/dpr
+ if(!pref.showVehicle){
+  a.translate(x,y);a.rotate(facing)
+  a.shadowColor='#061b20cc';a.shadowBlur=4*dpr
+  shape('#102931','M14 0 L-9 8 L-6 0 L-9 -8 Z','#f9e7b8',1.45)
+  a.shadowBlur=0
+  poly('#f5cf83',10,0,-6,5,-3,0,-6,-5)
+  poly('#fff5d1',10,0,-3,0,-6,-5)
+  leave()
+  return true
+ }
  const cart=mode==='highway'||mode==='camel',train=mode==='railroad'
  const scale=scaleFit*(film?(cart||train?1.89:1.45):limit(.5+S*.114,.55,1.09))*(film?1:cart||train?1.23:1)
  if(train||cart)consist(scale,cart)
@@ -13912,7 +13920,7 @@ function swift(x,y,k,phase,c='#272727'){
  a.strokeStyle=c;a.lineWidth=max(.79,k*.21);a.stroke()
 }
 function wildlife(){
- if(!motion||!pref.wild||!trip||night>.52||rough>.78)return
+ if(!motion||!pref.wildlife||!trip||night>.52||rough>.78)return
  const x=X+pp.x*S,y=Y+pp.y*S,q=fract(t/18+.24)
  if(mode==='ferry'&&!delta&&q<.55&&sea(pp.x,pp.y)){
   a.save();a.translate(x,y);a.rotate(facing)
@@ -13997,7 +14005,7 @@ function roadBed(){
  const leg=trip.legs?.length?passagePart(trip,progress).leg:null
  if(!leg?.points?.length)return
  const rail=mode==='railroad',pts=legObjects(leg.points)
- const path=new Path2D(),wide=film?1.35:1
+ const path=new Path2D(),wide=film&&pref.showVehicle?1.35:1
  let prev=null
  const ties=new Path2D()
  for(let j=0;j<pts.length;j++){
@@ -14078,16 +14086,20 @@ function houseStorm(x,y){
 function landmarks(){
  passes.length=0;campNear=fallsNear=0
  enter()
- if(quality&&pref.detail&&S>1.35)country()
+ if(pref.scenery&&quality&&S>1.35)country()
  if(film)roadBed()
- if((quality||film)&&S>.97){
-  traffic()
+ const passing=pref.passing&&quality&&motion&&!House.prefs.quiet
+ const settlements=pref.scenery&&chartPrefs.settlements&&S>=1.9
+ const townLights=film&&!settlements&&chartPrefs.settlements&&night+gold>.05
+ if((quality||film)&&S>.97&&(passing||settlements||townLights)){
+  if(passing)traffic()
   for(let i=0;i<CITIES.length;i++){
    const c=CITIES[i],x=X+c.x*S,y=Y+c.y*S
    if(!inView(x,y,130))continue
    const port=ports?.has(c.name)
-   if(chartPrefs.settlements&&pref.detail&&S>=1.9)village(x,y,i+1,port)
-   if(port&&motion&&!House.prefs.quiet&&chartPrefs.waterMotion){
+   if(settlements)village(x,y,i+1,port)
+   if(townLights)miniature.town(c,{x,y},S)
+   if(passing&&port&&chartPrefs.waterMotion){
     const f=limit((routeTime%24-15)/4)
     for(let j=0;j<2;j++){
      const u=x-12+j*24+(1-f)*sin(t*.22+i+j)*30,v=y+22+(1-f)*(17+sin(t*.28+j)*16)
@@ -14096,7 +14108,7 @@ function landmarks(){
    }
   }
  }
- if(pref.detail&&channel&&S>1.35&&quality&&chartPrefs.settlements){
+ if(settlements&&pref.detail&&channel&&quality){
   for(const p of channel){
    if(p.i%18!==11)continue
    const x=X+(p.x-p.s*(p.wide+4))*S,y=Y+(p.y+p.c*(p.wide+4))*S
@@ -14397,7 +14409,7 @@ function listen(){
  priorBridge=bridge
  if(town>.55&&harbor)bed('millgear',.062*town,.81,.46)
  const nearest=passes.filter(p=>p.distance<60).sort((a,b)=>a.distance-b.distance)[0]
- if(nearest&&motion&&!House.prefs.quiet){
+ if(nearest&&pref.passing&&motion&&!House.prefs.quiet){
   const k=nearest.kind,nearby=limit(1-nearest.distance/60),pan=limit(nearest.dx/29,-.84,.84)
   const passKey=k==='railroad'?'trainbed':k==='ferry'?'engine':k==='skybridge'?'prop':'stone'
   bed(passKey+':passing',.245*nearby,.9+.15*nearby,pan,true)
@@ -14507,7 +14519,7 @@ function mount(){
  const fields=document.querySelector('#tab-chart .atlasControls')
  const f=document.createElement('fieldset');f.id='voyageSettings'
  f.innerHTML='<legend>Journey &amp; soundscape</legend><p>On a journey, press J or choose Cinematic journey to follow your party. Press Esc to return. Encounters and warnings interrupt the view.</p>'
- function control(k,label,slider=false){
+ function control(k,label,slider=false,host=f){
   const l=document.createElement('label'),input=document.createElement('input'),text=document.createElement('span')
   input.id='world-'+k;input.type=slider?'range':'checkbox'
   text.textContent=label
@@ -14521,16 +14533,22 @@ function mount(){
    if(k==='animated'&&!pref.animated){bolt=null;leadX=leadY=0}
    update();store();listen()
   }
-  f.append(l);update()
+  host.append(l);update()
  }
  control('environment','World & weather',true);control('vehicles','Travel sounds',true)
  control('duck','Soften music during loud events')
- control('icons','Show transport miniatures')
  control('follow','Look ahead on the route')
- control('detail','Detailed terrain and settlements')
- control('wild','Wildlife along the way')
- control('animated','Animate journey scenery')
+ control('detail','Detailed terrain and waterways')
+ control('animated','Animate the landscape')
  control('flashes','Lightning and timed thunder')
+ const layers=document.createElement('details')
+ layers.id='voyageLayers'
+ layers.innerHTML='<summary>Optional map illustrations</summary><p>Choose what appears on the chart and in Cinematic Journey.</p>'
+ control('showVehicle','My vehicle or mount',false,layers)
+ control('scenery','Farms, villages and scenery',false,layers)
+ control('passing','Passing trains, boats and caravans',false,layers)
+ control('wildlife','Birds and dolphins',false,layers)
+ f.append(layers)
  const foot=document.createElement('details')
  foot.innerHTML='<summary>About the soundscape</summary><p>Ambient and travel recordings are mixed locally with original engine, axle, horn, whistle, bell and steam effects. World and travel sliders work independently of menu effects. Mute all and the quiet landscape setting take priority.</p><p>Field recordings via Blanket · birds by kvgarlic, boat by Falcet, stream by gluckose, wind by felix.blume (CC0). Crickets by Lisa Redfern and fire by ezwa (public domain). Additional sounds via Moodist, under CC0 and the Pixabay Content License. Excerpts have been edited, looped and remixed.</p>'
  f.append(foot);fields.prepend(f)
@@ -14545,7 +14563,7 @@ function mount(){
  document.addEventListener('visibilitychange',()=>{if(document.hidden)hush();else listen()})
 }
 document.addEventListener('DOMContentLoaded',mount)
-return {start,ground,landmarks,sky,camera,hud,audio,mix,travel,cinematic:()=>film,gust:()=>wind,birds:()=>pref.wild&&motion}
+return {start,ground,landmarks,sky,camera,hud,audio,mix,travel,cinematic:()=>film,gust:()=>wind,birds:()=>pref.wildlife&&motion,passing:()=>pref.passing&&motion}
 })()
 
 
