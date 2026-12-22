@@ -975,47 +975,181 @@ const layer=document.createElement('canvas');layer.width=MAP_W;layer.height=MAP_
 const c=layer.getContext('2d',{willReadFrequently:true});c.drawImage(image,0,0,MAP_W,MAP_H);
 return c.getImageData(0,0,MAP_W,MAP_H).data;
 }
-const chartDefaults={groundMist:true,lowClouds:true,realClouds:true,cloudOpacity:65,clearNames:true,cirrus:true,tradePins:false,detail:1,life:true,sunCycle:true,night:80,storm:80,hinterland:true,settlements:true,waterMotion:true,lightingStrength:2,highways:true,railroads:true,ferries:true,skyLines:false,labels:true,regionLabels:true,relief:false,topo:true,watercolor:true,weather:true,lighting:305,zoom:6.63};
+const chartDefaults={groundMist:true,lowClouds:true,realClouds:true,cloudOpacity:65,clearNames:true,cirrus:true,tradePins:false,detail:1,life:true,sunCycle:true,night:80,storm:80,hinterland:true,settlements:true,waterMotion:true,lightingStrength:2,highways:true,railroads:true,ferries:true,skyLines:false,labels:true,regionLabels:true,relief:true,movingSun:true,topo:true,watercolor:true,weather:true,lighting:180,zoom:6.63};
 let chartPrefs={...chartDefaults},chartRevision=0,chartKey='',defaultAtlas=null;
-try{const saved=JSON.parse(localStorage.getItem('moroviaChartPreferences')||'{}');delete saved.tilt;delete saved.relief;if(saved.weather===false&&saved.realClouds===undefined)saved.realClouds=false;if(!saved.cityLabelEdition){saved.labels=true;saved.cityLabelEdition=1;localStorage.setItem('moroviaChartPreferences',JSON.stringify(saved));}Object.assign(chartPrefs,saved);}catch{}
+try{const saved=JSON.parse(localStorage.getItem('moroviaChartPreferences')||'{}');delete saved.tilt;
+// Older versions saved an inactive default for relief and ignored it on load.
+// Preserve a manually chosen bearing and all subsequent on/off selections.
+if(typeof saved.movingSun!=='boolean'){
+  saved.movingSun=!(saved.relief||saved.lighting&&saved.lighting!==305);
+  if(saved.movingSun)delete saved.lighting;
+  saved.relief=true;
+}
+if(![45,135,180,225,305].includes(saved.lighting))delete saved.lighting;
+if(saved.weather===false&&saved.realClouds===undefined)saved.realClouds=false;if(!saved.cityLabelEdition){saved.labels=true;saved.cityLabelEdition=1;localStorage.setItem('moroviaChartPreferences',JSON.stringify(saved));}Object.assign(chartPrefs,saved);}catch{}
 
 
-function terrainLighting(sun,strength){
-const dramatic=strength===2;
-const result=new Float32Array(heightData.length);
-const azimuth=sun*Math.PI/180,sx=Math.sin(azimuth),sy=-Math.cos(azimuth);
-const probes=(dramatic?[4,10,22,40,68,96]:[4,10,22,40]).map(r=>[Math.round(sx*r),Math.round(sy*r),r]);
-function elevation(x,y){
-return heightData[Math.max(0,Math.min(MAP_H-1,y))*MAP_W+Math.max(0,Math.min(MAP_W-1,x))];
-}
-for(let y=0;y<MAP_H;y++)for(let x=0;x<MAP_W;x++){
-const i=y*MAP_W+x,h=heightData[i];
-if(h<=8){result[i]=0;continue;}
-const w=elevation(x-4,y),e=elevation(x+4,y),n=elevation(x,y-4),s=elevation(x,y+4);
-const dx=(e-w)/8,dy=(s-n)/8;
-const slopeLight=-(dx*sx+dy*sy)/Math.hypot(1,dx,dy);
-let shade=0;
-for(const [ox,oy,r] of probes){
-const rise=(elevation(x+ox,y+oy)-h)/r;
-     shade+=Math.max(0,Math.min(1,(rise-(dramatic?.23:.55))*(dramatic?1.15:.75)));
-}
-const hollow=Math.max(0,Math.min(1,((w+e+n+s)*.25-h)/12));
-const light=dramatic?.43*slopeLight-.062*shade-.11*hollow:.25*slopeLight-.035*shade-.06*hollow;
-   result[i]=Math.max(-.66,light)*Math.min(1,(h-8)/10);
-}
-return result;
-}
+// Height-derived washes stay in atlas coordinates, below roads, weather and lettering.
+// Prepare them in small slices while the game opens. Travel only blends two washes.
+const terrainLight=(()=>{
+  const angles=[135,157.5,180,202.5,225,305,45];
+  const plates=new Map();
+  let started=false,ready=false;
+
+  // A rolling box filter with replicated edges, independent of the filter radius.
+  function* soften(src,r,w,h){
+    const tmp=new Float32Array(w*h),out=new Float32Array(w*h),n=r*2+1;
+    for(let y=0;y<h;y++){
+      if(!(y%64))yield;
+      const i=y*w;
+      let sum=src[i]*(r+1);
+      for(let k=1;k<=r;k++)sum+=src[i+k];
+      for(let x=0;x<w;x++){
+        tmp[i+x]=sum/n;
+        sum+=src[i+Math.min(w-1,x+r+1)]-src[i+Math.max(0,x-r)];
+      }
+    }
+    const sums=new Float32Array(w);
+    for(let y=-r;y<=r;y++)for(let x=0;x<w;x++)sums[x]+=tmp[Math.max(0,y)*w+x];
+    for(let y=0;y<h;y++){
+      if(!(y%64))yield;
+      const a=Math.min(h-1,y+r+1)*w,b=Math.max(0,y-r)*w;
+      for(let x=0;x<w;x++){out[y*w+x]=sums[x]/n;sums[x]+=tmp[a+x]-tmp[b+x]}
+    }
+    return out;
+  }
+
+  function* surface(w,h){
+    const n=w*h,land=new Float32Array(n),z=new Float32Array(n);
+    // The height plate also masks dark ink. Reconstruct local slopes across
+    // those holes without touching the elevations used by the route planner.
+    for(let i=0;i<n;i++)land[i]=Math.min(1,heightData[i]/14);
+    const coverage=yield* soften(land,5,w,h);
+    const mean=yield* soften(heightData,5,w,h);
+    for(let i=0;i<n;i++){
+      if(!(i%65536))yield;
+      const local=mean[i]/Math.max(.16,coverage[i]);
+      z[i]=land[i]*heightData[i]+(1-land[i])*local;
+      land[i]=Math.min(1,land[i]*.7+coverage[i]*.88);
+    }
+    const fine=yield* soften(z,2,w,h),wide=yield* soften(fine,7,w,h);
+    // Modulate the broad elevations with the painted crags, ravines and
+    // treetops. This keeps local contrast attached to the artwork as light moves.
+    const tone=new Float32Array(n);
+    for(let i=0;i<n;i++){
+      if(!(i%65536))yield;
+      const j=i*4;
+      tone[i]=.28*defaultAtlas[j]+.57*defaultAtlas[j+1]+.15*defaultAtlas[j+2];
+    }
+    const detail=yield* soften(tone,3,w,h),area=yield* soften(detail,13,w,h);
+    // Reuse the three scratch fields once the surface is reconstructed.
+    const gx=coverage,gy=mean,rim=z;
+    for(let y=0;y<h;y++){
+      if(!(y%32))yield;
+      const i=y*w,t=Math.max(0,y-2)*w,b=Math.min(h-1,y+2)*w;
+      const top=Math.max(0,y-8)*w,bot=Math.min(h-1,y+8)*w;
+      for(let x=0;x<w;x++){
+        const p=i+x,l=i+Math.max(0,x-2),r=i+Math.min(w-1,x+2);
+        const dx=(fine[r]-fine[l])*.125+(wide[i+Math.min(w-1,x+8)]-wide[i+Math.max(0,x-8)])*.06;
+        const dy=(fine[b+x]-fine[t+x])*.125+(wide[bot+x]-wide[top+x])*.06;
+        const norm=1/Math.sqrt(1.18+dx*dx+dy*dy);
+        const u=detail[r]-detail[l],v=detail[b+x]-detail[t+x];
+        const bump=(.28+.33*norm)/Math.sqrt(475+u*u+v*v);
+        gx[p]=dx*norm+u*bump;gy[p]=dy*norm+v*bump;
+        const ridge=fine[p]-wide[p];
+        const ledge=tone[p]-.48*detail[p]-.52*area[p];
+        rim[p]=.16*ridge/(7+Math.abs(ridge))+.34*ledge/(30+Math.abs(ledge));
+      }
+    }
+    return {land,fine,gx,gy,rim};
+  }
+  function* bake(w,h){
+    const {land,fine,gx,gy,rim}=yield* surface(w,h);
+    // Colour each angle just once. Slider scrubbing and fast journeys use
+    // the same images and never need to recolour a full atlas mid-frame.
+    const image=new ImageData(w,h),data=image.data;
+    for(const angle of angles){
+      const a=angle*Math.PI/180,sx=Math.sin(a),sy=-Math.cos(a);
+      const low=Math.min(1,Math.abs(angle-180)/45);
+      const dx=sx/Math.abs(sy),offset=Math.floor(dx),f=dx-offset;
+      const drop=(3.8-2.8*low)/Math.abs(sy);
+      // Sweep away from the light. Carry the highest projected ridge from
+      // the row facing the sun and feather the edge according to clearance.
+      let prev=new Float32Array(w),row=new Float32Array(w);
+      for(let j=0;j<h;j++){
+        if(!(j%32))yield;
+        const line=(sy>0?h-1-j:j)*w;
+        for(let x=0;x<w;x++){
+          const i=line+x,q=x+offset;
+          const horizon=q<0||q>=w?0:prev[q]*(1-f)+prev[Math.min(w-1,q+1)]*f-drop;
+          const blocked=Math.max(0,horizon-fine[i]);
+          row[x]=fine[i]+blocked;
+          const cast=blocked/(12+blocked);
+          const direct=-(gx[i]*sx+gy[i]*sy);
+          const light=direct*(.39+.16*low);
+          const shade=light*(1-cast*.70)-cast*(.40+.21*low)+rim[i];
+          const p=4*i,t=land[i]*Math.max(-.64,Math.min(.67,shade))*200;
+          if(t>0){
+            // Lift the painted colour without bleaching ink or grain.
+            data[p]=defaultAtlas[p]*1.58+79+18*low;
+            data[p+1]=defaultAtlas[p+1]*1.53+60-20*low;
+            data[p+2]=defaultAtlas[p+2]*1.42+49-37*low;
+            data[p+3]=t*Math.min(1.16,(defaultAtlas[p+1]+47)/125);
+          }else{
+            data[p]=5;data[p+1]=13;data[p+2]=32;data[p+3]=-t*1.29;
+          }
+        }
+        const swap=prev;prev=row;row=swap;
+      }
+      yield;
+      const layer=document.createElement('canvas');
+      layer.width=w;layer.height=h;
+      layer.getContext('2d').putImageData(image,0,0);
+      plates.set(angle,layer);
+    }
+  }
+  function prepare(){
+    if(started||!heightData||!chartPrefs.relief)return;
+    started=true;
+    const job=bake(MAP_W,MAP_H);
+    function next(){
+      const end=performance.now()+6;
+      do{
+        if(job.next().done){ready=true;draw(0,true);return}
+      }while(performance.now()<end);
+      setTimeout(next,0);
+    }
+    setTimeout(next,0);
+  }
+  function paint(c,x,y,scale,light,cloud){
+    if(!chartPrefs.relief)return;
+    if(!ready){prepare();return}
+    const k=light.moving?(light.azimuth-135)/22.5:angles.indexOf(light.azimuth);
+    const first=Math.floor(k),f=k-first;
+    const opacity=(chartPrefs.lightingStrength===1?.57:1)*(1-.56*light.night)*(1-.37*cloud);
+    c.save();c.imageSmoothingQuality='low';
+    function show(angle,amount){
+      if(amount<.001)return;
+      c.globalAlpha=opacity*amount;c.drawImage(plates.get(angle),x,y,MAP_W*scale,MAP_H*scale);
+    }
+    // Compensate for the second translucent wash dimming the first.
+    show(angles[first],(1-f)/(1-.26*opacity*f));
+    show(angles[first+1],f);
+    c.restore();
+  }
+  return {prepare,paint,ready:()=>ready};
+})();
 async function composeChart(){
 if(!mapLoaded)return;
-const {relief,topo,watercolor,lighting,lightingStrength}=chartPrefs;
-const key=[relief,topo,watercolor,lighting,lightingStrength].join('|');if(chartKey===key)return;
+const {topo,watercolor}=chartPrefs;
+const key=[topo,watercolor].join('|');if(chartKey===key)return;
 const frame=terrainContext.createImageData(MAP_W,MAP_H),out=frame.data;
-const illumination=relief?terrainLighting(lighting,lightingStrength):null;
+terrainLight.prepare();
 for(let i=0;i<heightData.length;i++){
 const j=i*4,h=heightData[i],dx=heightData[Math.min(i+1,heightData.length-1)]-h,dy=heightData[Math.min(i+MAP_W,heightData.length-1)]-h;
-const light=illumination?illumination[i]:0;
+
 const contour=topo&&h>20&&((h>>4)!==((h+dx)>>4)||(h>>4)!==((h+dy)>>4))?.77:1;
-for(let k=0;k<3;k++){const original=defaultAtlas[j+k];const value=(original+(light>0?(255-original)*light:original*light))*contour;out[j+k]=watercolor?value*.91+[243,229,196][k]*.09:value;}
+for(let k=0;k<3;k++){const value=defaultAtlas[j+k]*contour;out[j+k]=watercolor?value*.91+[243,229,196][k]*.09:value;}
   out[j+3]=255;
 }
  terrainLayer.width=MAP_W;terrainLayer.height=MAP_H;terrainContext.putImageData(frame,0,0);chartKey=key;draw(0,true);
@@ -1025,8 +1159,70 @@ const host=document.createElement('section');
   host.id='tab-chart';host.className='page tabPage hidden';
   host.innerHTML='<h2>Chart room</h2><div class="atlasControls"></div><p>The gold diamond marks your destination. A gold arrow points toward it when it is off the chart.</p>';
 const fields=host.querySelector('.atlasControls');
+const sun=document.createElement('fieldset');
+sun.id='terrainSettings';
+sun.innerHTML=`<legend>Terrain lighting</legend>
+<div class="terrainChoices">
+<label><input type="checkbox" data-chart="relief">Shaded relief</label>
+<label>Strength<select data-chart="lightingStrength"><option value="1">Natural</option><option value="2">Dramatic</option></select></label>
+<label><input type="checkbox" data-chart="movingSun">Moving sunlight</label>
+<label>Fixed sun<select data-chart="lighting"><option value="135">Southeast</option><option value="180">South</option><option value="225">Southwest</option><option value="305">Northwest</option><option value="45">Northeast</option></select></label>
+</div><p id="sunGuide"></p><details id="lightStudy"><summary>Preview daylight</summary>
+<div class="studyView">
+<canvas width="900" height="420" role="img" aria-label="Sunlight on the Keldrava Heights"></canvas>
+<div><span>Keldrava Heights</span><output for="lightHour"></output></div></div>
+<div class="studyDial">
+<input id="lightHour" type="range" min="0" max="1000" value="220" aria-label="Preview time of day">
+<div aria-hidden="true"><span>Sunrise</span><span>Noon</span><span>Sunset</span></div>
+<p>Drag to preview the light without changing the game clock.</p></div>
+</details>
+`;
+fields.append(sun);
+const study=sun.querySelector('#lightStudy'),hour=study.querySelector('input');
+let queued=false;
+function updateStudy(){
+  if(!study.open||queued)return;
+  queued=true;
+  requestAnimationFrame(()=>{
+    queued=false;
+    if(!study.open)return;
+    if(!mapLoaded||!state||(chartPrefs.relief&&!terrainLight.ready())){updateStudy();return}
+    const {rise,set}=daylightSchedule(),m=rise+(set-rise)*hour.valueAsNumber/1000;
+    const light=straitLight(m),{azimuth,night,twilight,sunX,sunY}=light;
+    const canvas=study.querySelector('canvas'),c=canvas.getContext('2d');
+    const w=canvas.width,h=canvas.height;
+    const time=straitTimeText(Math.round(m)),bearing=Math.round(azimuth)+'°';
+    study.querySelector('output').value=chartPrefs.sunCycle?time+' · '+bearing:bearing;
+    hour.setAttribute('aria-valuetext',time+', sunlight from '+bearing);
+    study.querySelector('.studyDial').hidden=!chartPrefs.sunCycle;
+    c.save();
+    c.imageSmoothingQuality='high';
+    c.drawImage(terrainLayer,0,0,w/2,h/2,0,0,w,h);
+    terrainLight.paint(c,0,0,2,light,0);
+    if(twilight){
+      const g=c.createLinearGradient(w*(.5+.5*sunX),h*(.5+.5*sunY),w*(.5-.5*sunX),h*(.5-.5*sunY));
+      g.addColorStop(0,'#ffc673');g.addColorStop(1,'#9c4150');
+      c.fillStyle=g;c.globalAlpha=.31*twilight;c.fillRect(0,0,w,h);
+    }
+    c.globalAlpha=night*.84;c.fillStyle='#071839';c.fillRect(0,0,w,h);
+    c.restore();
+  });
+}
+study.ontoggle=hour.oninput=updateStudy;
+function updateSunControls(){
+  updateStudy();
+  const moving=chartPrefs.movingSun&&chartPrefs.sunCycle;
+  for(const input of sun.querySelectorAll('input'))input.checked=!!chartPrefs[input.dataset.chart];
+  sun.querySelector('[data-chart="lightingStrength"]').disabled=!chartPrefs.relief;
+  sun.querySelector('[data-chart="lighting"]').disabled=moving;
+  sun.querySelector('[data-chart="movingSun"]').disabled=!chartPrefs.sunCycle;
+  sun.querySelector('#sunGuide').textContent=moving?
+    'The sun rises in the southeast, passes due south at noon and sets in the southwest.':
+    chartPrefs.sunCycle?'The sun stays in the direction you choose. Daylight still fades at dusk.':
+    'Turn on Day and night under Living world to use moving sunlight.';
+}
 const groups=[
-    ['Terrain',[['relief','Terrain lighting (3D effect)'],['topo','Contour lines'],['watercolor','Watercolor atlas'],['weather','Rain, snow, dust and mist'],['groundMist','Valley mist and rain bands'],['waterMotion','Water glints and ferry wakes']]],
+    ['Terrain',[['topo','Contour lines'],['watercolor','Watercolor atlas'],['weather','Rain, snow, dust and mist'],['groundMist','Valley mist and rain bands'],['waterMotion','Water glints and ferry wakes']]],
     ['Clouds',[['realClouds','Realistic clouds'],['lowClouds','Low drifting clouds'],['cirrus','High cirrus'],['clearNames','Keep city names clear']]],
     ['Living world',[['settlements','Satellite city lights'],['hinterland','Rural lights at dusk and night'],['tradePins','Local services and collectibles'],['life','Ambient animation'],['sunCycle','Day and night']]],
     ['Transport',[['highways','Cart roads'],['railroads','Railways'],['ferries','Ferry lanes'],['skyLines','Skybridge routes']]],
@@ -1056,7 +1252,7 @@ function updateCloudControls(){
 }
   slider.oninput=()=>{chartPrefs.cloudOpacity=Number(slider.value);updateCloudControls();};
 const camera=document.createElement('fieldset');
-  camera.innerHTML='<legend>View</legend><label>Chart distance<select data-chart="zoom"><option value="2.5">Regional</option><option value="4.5">Corridor</option><option value="6.63">Merchant</option><option value="9">Close</option></select></label><label>Lighting strength<select data-chart="lightingStrength"><option value="1">Natural</option><option value="2">Dramatic</option></select></label><label>Sun direction<select data-chart="lighting"><option value="305">Northwest</option><option value="45">Northeast</option><option value="135">Southeast</option><option value="225">Southwest</option></select></label>';
+  camera.innerHTML='<legend>View</legend><label>Chart distance<select data-chart="zoom"><option value="2.5">Regional</option><option value="4.5">Corridor</option><option value="6.63">Merchant</option><option value="9">Close</option></select></label>';
 const locate=document.createElement('button');
   locate.type='button';locate.textContent='Center on merchant';
   locate.onclick=()=>{
@@ -1068,15 +1264,15 @@ const art=document.createElement('fieldset');
   art.innerHTML='<legend>Atmosphere</legend><p id="skyReading"></p><p>Weather systems travel east-southeast. Pale wisps move ahead of darker banks. Orange and red warnings mean greater risk. Map effects can be turned off without changing travel conditions.</p><label>Detail<select data-chart="detail"><option value="0">Performance</option><option value="1">Balanced</option><option value="2">Cinematic</option></select></label><label>Weather strength<select data-chart="storm"><option value="35">Light</option><option value="80">Natural</option><option value="100">Dramatic</option></select></label><label>Night shading<select data-chart="night"><option value="40">Soft</option><option value="80">Moonlit</option><option value="100">Deep</option></select></label><p>City lights brighten at dusk. Scattered hamlets glow on low ground after sunset. At closer zoom, city notes show homes, deliveries, story stops and health advisories. Turn on Local services for transport links, markets and collectibles.</p><p>Performance reduces extra detail. Cinematic adds finer terrain and weather effects. During travel, select Cinematic journey on the map to follow your party. Esc restores the chart.</p>';
   fields.append(art);
 for(const input of fields.querySelectorAll('select'))input.value=String(chartPrefs[input.dataset.chart]);
-function apply(){updateCloudControls();for(const key of Object.keys(chartDefaults)){const legacy=el(key+'Toggle');if(legacy)legacy.checked=!!chartPrefs[key];}}
+function apply(){updateCloudControls();updateSunControls();for(const key of Object.keys(chartDefaults)){const legacy=el(key+'Toggle');if(legacy)legacy.checked=!!chartPrefs[key];}}
   apply();fields.addEventListener('change',e=>{
 const key=e.target.dataset.chart;if(!key)return;
     chartPrefs[key]=e.target.type==='checkbox'?e.target.checked:Number(e.target.value);
     syncFlightSwitches();
-if(key==='lightingStrength'){chartPrefs.relief=true;fields.querySelector('[data-chart="relief"]').checked=true;}
+if(key==='relief')terrainLight.prepare();
     apply();
 try{localStorage.setItem('moroviaChartPreferences',JSON.stringify(chartPrefs));}catch{}
-if(['relief','watercolor','topo','lighting','lightingStrength'].includes(key)){
+if(['watercolor','topo'].includes(key)){
       composeChart().catch(()=>toast('The selected chart layer could not load.'));
 }else if(key==='weather'||key==='zoom'){
       terrainJob++;terrainStamp='';draw(0,true);
@@ -2162,17 +2358,20 @@ const day=STRAIT_MONTHS.indexOf(state.month)*STRAIT_DAYS_PER_MONTH+Math.floor(st
 const half=360-Math.round(60*Math.cos(2*Math.PI*(day+.5)/yearDays));
 return {rise:720-half,set:720+half};
 }
-function straitLight(){
-if(!chartPrefs.sunCycle)return {night:0,twilight:0,dawn:0,sunAngle:0};
-const {rise,set}=daylightSchedule(),m=straitMinute();
+function straitLight(m=state.hour*60){
+const moving=chartPrefs.movingSun&&chartPrefs.sunCycle;
+const {rise,set}=daylightSchedule();
 const smooth=x=>{x=Math.min(1,Math.max(0,x));return x*x*(3-2*x)};
 const altitude=Math.min(m-rise,set-m);
-const night=smooth((60-altitude)/120)*chartPrefs.night/100*(.95+.05*Math.cos(deliveryDate()*Math.PI/14));
-const twilight=smooth(1-Math.abs(altitude)/100);
-const dawn=smooth(1-Math.abs(m-rise)/180);
-const angle=altitude>=0?(m-720)/(720-rise):(m<720?-m:1440-m)/(1440-set);
-const sunAngle=Math.sin(angle*Math.PI/2);
-return {night,twilight,dawn,sunAngle};
+const night=chartPrefs.sunCycle?smooth((60-altitude)/120)*chartPrefs.night/100*(.95+.05*Math.cos(deliveryDate()*Math.PI/14)):0;
+const twilight=chartPrefs.sunCycle?smooth(1-Math.abs(altitude)/100):0;
+const dawn=chartPrefs.sunCycle?smooth(1-Math.abs(m-rise)/180):0;
+// Bearings run clockwise from north. Map y increases to the south.
+// Return gradually through the night so there is no flip at midnight.
+const phase=altitude>=0?(m-rise)/(set-rise):1-smooth(((m<rise?m+1440:m)-set)/(1440-set+rise));
+const azimuth=moving?135+90*phase:chartPrefs.lighting;
+const a=azimuth*Math.PI/180;
+return {night,twilight,dawn,moving,azimuth,sunX:Math.sin(a),sunY:-Math.cos(a)};
 }
 function syncStraitClock(){
 const date=dateText(),account=el('dateReadout'),clock=el('systemReadout');
@@ -3335,7 +3534,7 @@ if(!chartPrefs.realClouds||!chartPrefs.cloudOpacity)return;
 if(!ready){build();return}
 const opacity=Math.min(1,Math.max(0,(performance.now()-readyAt)/1700));
 const strength=chartPrefs.cloudOpacity/100*opacity*opacity*(3-2*opacity),level=chartPrefs.detail,drift=skyFlow();
-const {night,twilight,sunAngle}=frameLight;
+const {night,twilight,sunX,sunY}=frameLight;
 function tile(pic,dx,dy,span,alpha){
 const side=v.scale*span,wrap=n=>((n%side)+side)%side-side;
 const left=wrap(v.left+dx*v.scale),top=wrap(v.top+dy*v.scale);
@@ -3348,7 +3547,7 @@ const l=Math.round(x),t=Math.round(y);
   ctx.save();ctx.imageSmoothingEnabled=true;ctx.imageSmoothingQuality='low';
 const x=drift.x+2*Math.sin(phase*.24),y=drift.y+1.5*Math.sin(phase*.17);
 if(shadowOnly){
-if(level)tile(shade,x+8-17*sunAngle,y+6+twilight*5,N,(.61+twilight*.1)*(1-night*.92));
+if(level)tile(shade,x-sunX*(12+twilight*11),y-sunY*(12+twilight*11),N,(.61+twilight*.1)*(1-night*.92));
    ctx.restore();return
 }
 if(level&&chartPrefs.lowClouds){
@@ -3711,7 +3910,7 @@ const {left,top,scale}=center.view;
 for(let i=0;i<glints.length;i+=3){const z=glints[i],x=left+z.x*scale,y=top+z.y*scale;if(x<0||x>w||y<0||y>h)continue;
 if(sin(time*.7+i)>.55){rect(x-2,y,5,1,ivory);rect(x,y-1,1,3,ivory)}}
 }
-if(gold){const g=a.createLinearGradient(0,0,w,h);g.addColorStop(0,'#ffca73');g.addColorStop(1,'#b54c44');a.globalAlpha=gold*.23;rect(0,0,w,h,g)}
+if(gold){const {sunX,sunY}=frameLight,g=a.createLinearGradient(w*(.5+.5*sunX),h*(.5+.5*sunY),w*(.5-.5*sunX),h*(.5-.5*sunY));g.addColorStop(0,'#ffca73');g.addColorStop(1,'#b54c44');a.globalAlpha=gold*.23;rect(0,0,w,h,g)}
 if(dark){a.globalAlpha=dark*(chartPrefs.settlements?.84:.56);rect(0,0,w,h,'#071839')}
   a.restore();
 if(!chartPrefs.weather||!quality()||!chartPrefs.storm)return;
@@ -13286,6 +13485,24 @@ html body.studio-edition.voyageCinema .mapArea #toast{position:absolute!importan
 #voyageHud .vLine{height:3px;flex-basis:100%;background:#e1d7b34a;margin-top:6px}
 #voyageTrack{height:100%;background:linear-gradient(90deg,#c89042,#ffe2a3);transform-origin:left;will-change:transform}
 #voyageHud .vNumbers{flex-basis:100%;display:flex;justify-content:space-between;margin-top:-8px;font-variant-numeric:tabular-nums;color:#f9e6c4}
+#ledger #terrainSettings{grid-column:1/-1}
+#terrainSettings .terrainChoices{display:grid;grid-template-columns:minmax(140px,1fr) minmax(190px,1.4fr);gap:4px 15px}
+#terrainSettings label{cursor:pointer;font:600 14px/1.32 system-ui}
+#terrainSettings label:has(:disabled){cursor:default;opacity:.62}
+#terrainSettings select{padding:7px 4px;font:14px system-ui;min-height:37px}
+#terrainSettings input{accent-color:#165651;flex-shrink:0}
+#tab-chart .atlasControls #sunGuide{margin:7px 0 1px}
+@media(max-width:440px){#terrainSettings .terrainChoices{grid-template-columns:1fr}}
+#lightStudy{margin-top:8px;border-top:1px solid #b29e7766}
+#lightStudy summary{cursor:pointer;padding:10px 0 3px;color:#19464c;font:600 14px system-ui}
+#lightStudy .studyView{position:relative;overflow:hidden;margin-top:8px;border:1px solid #75562e;border-radius:4px;background:#0b2933}
+#lightStudy canvas{display:block;position:static;width:100%;height:auto}
+#lightStudy .studyView div,#lightStudy .studyDial div{display:flex;justify-content:space-between;align-items:center;gap:3px}
+#lightStudy .studyView div{position:absolute;bottom:0;inset-inline:0;padding:22px 9px 7px;color:white;background:linear-gradient(transparent,#071a28ee);font:600 14px Georgia,serif}
+#lightStudy output{font:600 13px system-ui;color:#ffe1a4;font-variant-numeric:tabular-nums}
+#lightStudy #lightHour{display:block;width:100%;height:30px;margin:5px 0 0;cursor:pointer}
+#lightStudy .studyDial div{color:#19464c;font:600 13px system-ui}
+#tab-chart .atlasControls #lightStudy p{font-size:13px;margin-bottom:0}
 #ledger #voyageSettings{grid-column:1/-1}
 #ledger #voyageSettings .vRange{display:grid;grid-template-columns:minmax(145px,1fr) minmax(94px,1fr);align-items:center;gap:6px}
 #ledger #voyageSettings input[type=range]{min-width:0;width:100%;accent-color:#165651}
@@ -13452,6 +13669,7 @@ function ground(v){
  enter()
  if(pref.detail&&quality>0&&S>1.24)terrain()
  if(quality>0&&S>.86&&(chartPrefs.sunCycle||wet>.08||white>.08))landLight()
+ terrainLight.paint(a,X,Y,S,frameLight,rough)
  if(pref.detail&&quality>0&&S>1.25)watercourses()
  if(quality>0&&S>1.18&&chartPrefs.waterMotion&&motion)wavelets()
  leave()
@@ -13549,42 +13767,32 @@ function coatLandscape(kind,strength){
  a.globalAlpha=1
 }
 function landLight(){
- const dawn=frameLight.dawn,ang=frameLight.sunAngle,twilight=gold*(1-night*.72)
- const sun=ang<0?1:-1
+ const {sunX,sunY}=frameLight,twilight=gold*(1-night*.72)
  if(twilight>.005){
   a.globalAlpha=.37*twilight
-  rect(shade(0,0,W,H,...(dawn>.1?['#79385277','#ffb55094','#ffd990']:['#ff9b37','#cb4c409a','#55304d55'])),0,0,W,H)
+  rect(shade(W*(.5-.5*sunX),H*(.5-.5*sunY),W*(.5+.5*sunX),H*(.5+.5*sunY),'#57304d55','#d37c5d75','#ffc765bb'),0,0,W,H)
  }
  const left=floor(-X/S/9),top=floor(-Y/S/9)
  const winter=chartPrefs.sunCycle?max(0,-cos(season)):0,autumn=chartPrefs.sunCycle?max(0,-sin(season)):0
  coatLandscape('autumn',.39*autumn*(1-white))
  coatLandscape('wet',.23*wet*(1-white))
  coatLandscape('snow',max(.31*winter,.79*white))
- for(let i=left;i<left+W/S/9+2;i++)for(let j=top;j<top+H/S/9+2;j++){
+ if(wet>.01&&white<.35&&S>1.6)for(let i=left;i<left+W/S/9+2;i++)for(let j=top;j<top+H/S/9+2;j++){
   const n=i*671+j*103,x=(i+seed(n))*9,y=(j+seed(n+1))*9,k=sample(x,y),h=heightData[k]
   if(h<3)continue
   const u=X+x*S,v=Y+y*S
-  const mass=(h-heightData[sample(x+4*sun,y-3)])
-  if(chartPrefs.sunCycle&&mass>6){
-   const length=S*min(27,mass*(.37+abs(ang)*.73))
-   a.globalAlpha=(.085+.13*twilight)*(1-night*.8)
-   poly('#201930',u-4*S,v,u+S,v-4*S,u+sun*length+S,v+length*.62,u+sun*length-2*S,v+length*.64)
-  }
-  if(wet>.01&&h<65&&white<.35){
-   if(S>1.6&&abs(mass)<4&&seed(n+6)<.16){
+  if(h<65&&abs(h-heightData[sample(x+4,y-3)])<4&&seed(n+6)<.16){
     const shine=wet*(1-ramp(0,.35,white))*(.72+.26*sin(t*2+n))
     a.globalAlpha=.66*shine
     oval('#1939429c',u,v,2.3*S,.63*S,-.14)
     a.globalAlpha=.54*shine
     stroke(gold>.2?'#ffe4b6':'#cee7f2',.63,u-1.7*S,v+.3*S,u+.4*S,v)
-   }
   }
-
  }
  a.globalAlpha=1
  if(twilight>.02){
-  const x=W*(dawn>.1?.86:.15)
-  halo(dawn>.1?'#ffe69c':'#ff9555',x,0,W*.85,twilight*.51,.61)
+  const x=W*(.5+.46*sunX)
+  halo(frameLight.dawn>.1?'#ffe69c':'#ff9555',x,H*(.5+.5*sunY),W*.85,twilight*.51,.61)
  }
 }
 function channelProfile(){
@@ -13643,7 +13851,7 @@ const lapse=x=>sin(x)*.65
 function inView(x,y,edge=36){return x>-edge&&x<W+edge&&y>-edge&&y<H+edge}
 function wavelets(){
  const left=floor(-X/S/8),top=floor(-Y/S/8),n=quality===2?5:3
- const mirrored=W*(.5+.23*frameLight.sunAngle)
+ const mirrored=W*(.5+.33*frameLight.sunX)
  for(let i=left;i<left+W/S/8+2;i++)for(let j=top;j<top+H/S/8+2;j++){
   const id=i*991+j*769,x=(i+seed(id))*8,y=(j+seed(id+1))*8
   if(!sea(x,y))continue
@@ -13714,8 +13922,8 @@ function lampTower(x,y,scale,angle){
  a.restore()
 }
 function roof(x,y,w,hue,lit){
- const h=w*.53,l=frameLight.sunAngle
- poly('#23192050',x-w*.55,y,x+w*.55,y,x+w*.45+l*h*2,y+h*.56,x-w*.55+l*h*2,y+h*.56)
+ const h=w*.53,l=-frameLight.sunX,dy=-frameLight.sunY*h*1.4
+ poly('#23192050',x-w*.55,y,x+w*.55,y,x+w*.45+l*h*2,y+dy,x-w*.55+l*h*2,y+dy)
  rect('#493632',x-w*.53,y-h,w*1.08,h);rect('#d5b37d',x-w*.5,y-h,w*.74,h)
  poly(hue,x-w*.65,y-h,x-w*.27,y-h*1.64,x+w*.24,y-h*1.64,x+w*.63,y-h)
  stroke('#fae3ab',.55,x-.26*w,y-1.6*h,x+.22*w,y-1.6*h)
@@ -13849,7 +14057,7 @@ function country(){
    for(let k=0;k<7;k++){
     const u=r()*26-13,v=r()*9-4,z=3+r()*7
     const bend=(.19+rough)*sin(t*2.5+n+k*.23)
-    oval('#191a1b4d',u+frameLight.sunAngle*z*.6,v+2,z*.62,1.8)
+    oval('#191a1b4d',u-frameLight.sunX*z*.6,v-frameLight.sunY*2,z*.62,1.8)
     poly(k%2?'#2c4534a8':'#38492db3',u-3,v,u+bend,v-z,u+3,v)
     poly(rgb(tint(harvest<.24?0xd28b42:0xb7bb63,0xe8f1ee,ramp(.08,.68,white)))+'98',u-3,v,u+bend,v-z,u-.24,v-1)
    }
@@ -14007,11 +14215,11 @@ function weatherFront(){
  const rays=limit(clearing+gold*.56)*(1-front*.83)*ramp(.26,.66,1-night)
  if(rays>.003&&chartPrefs.sunCycle){
   a.save()
-  const u=blend(.84,.16,ramp(0,.28,frameLight.dawn))*W
+  const u=(.5+.46*frameLight.sunX)*W
   a.globalAlpha=.29*rays
   for(let i=0;i<9;i++){
    const x=u+sin(t*.14+i*34)*W*.16,dx=(.28+seed(i+102)*.15)*H*((.5-u/W)/.34)
-   a.save();a.transform(1,0,dx/H,1,x,0);a.drawImage(sunshaft(),-32,-1,46+seed(i)*95,H);a.restore()
+   a.save();a.transform(1,0,dx/H,frameLight.sunY>0?-1:1,x,frameLight.sunY>0?H:0);a.drawImage(sunshaft(),-32,-1,46+seed(i)*95,H);a.restore()
   }
   a.restore()
  }
@@ -14336,7 +14544,7 @@ function mount(){
  f.append(layers)
  const foot=document.createElement('details')
  foot.innerHTML='<summary>About the soundscape</summary><p>Ambient and travel recordings are mixed locally with original engine, axle, horn, whistle, bell and steam effects. Use the world and travel sliders here. The effects slider controls menu sounds and alerts. Mute all silences every channel.</p><p>Field recordings via Blanket · birds by kvgarlic, boat by Falcet, stream by gluckose, wind by felix.blume (CC0). Crickets by Lisa Redfern and fire by ezwa (public domain). Additional sounds via Moodist, under CC0 and the Pixabay Content License. Excerpts have been edited, looped and remixed.</p>'
- f.append(foot);fields.prepend(f)
+ f.append(foot);fields.querySelector('#terrainSettings').after(f)
  document.addEventListener('keydown',e=>{
   if(e.repeat||e.altKey||e.ctrlKey||e.metaKey||e.target.closest?.('input,select,textarea,[contenteditable=true]'))return
   if((film&&e.key==='Escape')||(e.key.toLowerCase()==='j'&&state?.travel&&!blocked())){
