@@ -3958,7 +3958,7 @@ const x=p.x+b.dx,y=p.y+b.dy;
 if(home&&(b.dx||b.dy)){a.save();line('#fff2bd99',1,p.x,p.y,x,y);a.restore()}
 return [x,y]
 }
-return {start,sky,landscape,town,lightField,townScale,quality,moving,berth};
+return {start,sky,landscape,town,townScale,quality,moving,berth};
 })();
 
 let frameLight;
@@ -3985,7 +3985,10 @@ const {left,top,scale}=center.view;
   if(!film)drawRegionLabels(center,g);
   trafficLabels.length=0;trafficTownBoxes.length=0;
   if(!film){
-   drawCities(center,g);window.Offshore?.bankLights(center.view);drawLeagueMerchants(center,g);
+   drawCities(center,g)
+   const planning=!state.travel&&activeTab==='route'&&(el('ledger').classList.contains('open')||(!window.straitView?.arrived&&el('destSelect').value))
+   if(!planning)window.Offshore?.bankLights(center.view)
+   drawLeagueMerchants(center,g);
    drawTravelRoute(center,g,pp);drawServiceTraffic(center,g);window.Strait?.chart(center,g);
   }
   const projectedPlayer=projectPoint(pp,center,g);
@@ -5176,11 +5179,17 @@ if(!picker.value)picker.value='direct';
 }
 const mode=el('travelMode').value;
 const dests=CITIES.map(c=>c.name).filter(n=>n!==state.location&&playerPlan(state.location,n,mode)).sort();
-  el('travelBtn').disabled=!!state.travel||!dests.length;
 const destBox=el('destSelect');
 const old=destBox.value;
   destBox.innerHTML=dests.map(n=>`<option>${n}</option>`).join('');
-if(old && dests.includes(old)) destBox.value=old;
+// Leave the chart unplotted after a deep-water crossing, also on old saves.
+const last=state.strait?.trips?.[0]
+const cleared=destBox.dataset.cleared===state.location||last?.deep&&last.to===state.location&&!dests.includes(state.chartDestination)
+if(!state.travel&&mode==='direct'&&dests.length&&!old&&cleared){
+ const empty=new Option('Choose a destination','',true,true)
+ empty.disabled=true
+ destBox.prepend(empty);destBox.value=''
+}else if(old && dests.includes(old)) destBox.value=old;
 else if(dests.includes(chartDestination()?.name))destBox.value=chartDestination().name;
   updateRouteInfo();
 
@@ -5220,10 +5229,18 @@ document.addEventListener('click',e=>{
 const b=e.target.closest('button[data-line][data-stop]');if(b)openConnection(b.dataset.stop,b.dataset.line)
 });
 const ticketPrices={railroad:18,ferry:12,skybridge:40};
-function updateRouteInfo(){window.compareFares?.();if(activeTab==='route')window.House?.headerView();const mode=el('travelMode').value,d=el('destSelect').value;el('viewItinerary').disabled=!d&&!state.travel;window.Shipyard?.itinerary(d?playerPlan(state.location,d,mode):null);if(!d&&mode==='skybridge'&&!SKYBRIDGE_PORTS.has(state.location)){
+function updateRouteInfo(){window.compareFares?.();if(activeTab==='route')window.House?.headerView();const mode=el('travelMode').value,d=el('destSelect').value;el('travelBtn').disabled=!!state.travel||!d
+if(d)delete el('destSelect').dataset.cleared
+el('viewItinerary').disabled=!d&&!state.travel;window.Shipyard?.itinerary(d?playerPlan(state.location,d,mode):null);if(!d&&mode==='skybridge'&&!SKYBRIDGE_PORTS.has(state.location)){
 const nearby=[...SKYBRIDGE_PORTS].map(name=>({name,route:playerPlan(state.location,name,'direct')})).filter(p=>p.route).sort((a,b)=>a.route.km-b.route.km)[0];
  el('routeInfo').textContent=state.location+' has no skybridge port.'+(nearby?' The nearest port by surface route is '+nearby.name+' ('+Math.round(nearby.route.km)+' km).':' See the route atlas for ports.');return;
-}if(!d){el('routeInfo').textContent=state.location==='Mirket'?'Mirket is a ferry port. Choose Ferry freight or a route with transfers.':'No available destination for this mode.';return}const route=playerPlan(state.location,d,mode);if(!route)return;
+}
+if(!d&&el('destSelect').options.length){
+ delete el('routeInfo').dataset.to
+ el('routeInfo').textContent='Choose a destination to plot your next journey.'
+ return
+}
+if(!d){el('routeInfo').textContent=state.location==='Mirket'?'Mirket is a ferry port. Choose Ferry freight or a route with transfers.':'No available destination for this mode.';return}const route=playerPlan(state.location,d,mode);if(!route)return;
 const {hrs,cost,tickets}=quotePlan(route);
 const fares=Object.entries(tickets).map(([k,v])=>v+' '+modeLabel(k)+' ticket'+(v>1?'s':'')).join(', ');
 const chance=travelIncidentChance(route.legs.at(-1).mode,route),cond=worstRouteCondition(city(),cityByName.get(d));
@@ -5252,7 +5269,12 @@ if(!state.travel){
   panel.innerHTML=`<b>Sell the hold in ${d}</b><br>Goods ${formatMoney(resale)} · Travel ${formatMoney(cost+gap)}<br><strong>${signedCoin(net-valueAt(city()))} compared with selling here</strong><br><small>Current quotes only. Contract freight and rewards excluded.</small>`;
   el('routeInfo').prepend(panel);
  }
- if(route.deep)el('routeInfo').insertAdjacentHTML('afterbegin',Offshore.card(route));
+ if(route.deep){
+  el('routeInfo').insertAdjacentHTML('afterbegin',Offshore.card(route))
+  const clear=document.createElement('button')
+  clear.type='button';clear.textContent='Clear route';clear.onclick=Offshore.clearOrder
+  el('routeInfo').querySelector('.soundCard').append(clear)
+ }
  LandWatch.panel(route,mode,d);
 }
 if(!state.travel&&route.legs.some(l=>l.mode==='ferry')){const pilot=document.createElement('button');pilot.type='button';pilot.textContent='Depart with pilot briefing · 1 extra game hour · '+Math.round(chance*.75*100)+'% major incident chance';pilot.insertAdjacentHTML('beforeend',journeyForecast(hrs+1));pilot.onclick=()=>travel(true);el('routeInfo').append(document.createElement('br'),pilot);}
@@ -11006,6 +11028,10 @@ html body.studio-edition .vehicleCard>summary{display:flex;align-items:center;ga
 #ledger#ledger #soundings label{display:block;color:#5c4a30;font:600 14px var(--sans)}
 #ledger#ledger #soundings select{margin:5px 0;width:100%;max-width:100%;min-height:42px}
 #soundings section{container-type:inline-size}
+#ledger#ledger #soundings label.showFiled{display:flex;align-items:center;gap:9px;padding:4px 0 10px;cursor:pointer;color:#143b3d}
+#ledger#ledger #soundings .showFiled input{width:18px;height:18px;margin:0;accent-color:#153940}
+#ledger#ledger #soundings .soundDetail:empty{display:none}
+#ledger#ledger .soundCard button{justify-self:start;margin:6px 0 0}
 #soundings .soundDetail{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);align-items:center;gap:15px;margin-top:8px}
 #soundings .soundMap{position:relative;overflow:hidden;border-radius:6px;background:#103940}
 #soundings canvas{display:block;width:100%;height:auto;aspect-ratio:1}
@@ -11100,7 +11126,10 @@ function escort(route){
 }
 function land(tr){
  const l=get(tr.deep)
- if(!l||done(l))return
+ if(!l)return
+ // Release the plotted course even after a repeat crossing or a raid.
+ resetRoute()
+ if(done(l))return
  if(tr.outlawOffense){
   addLog(l.name+' · The chart office rejected this log. Make a crossing without an offense to claim the fee.','incident')
   return
@@ -11134,7 +11163,7 @@ function position(tr,t){
  return exposed(tr,t)?'Open water':'Coastal water'
 }
 function description(l){
- return done(l)?'Survey filed · '+l.shore:'First lawful crossing · earn '+formatMoney(reward)
+ return done(l)?'Survey filed · Fee already paid':'First lawful crossing · earn '+formatMoney(reward)
 }
 function card(route){
  const l=get(route?.deep)
@@ -11145,7 +11174,7 @@ const panel=document.getElementById('soundings')
 function paint(c,l,from){
  const a=c.getContext('2d'),points=l.points
  let loX=Infinity,loY=Infinity,hiX=0,hiY=0
- for(const [x,y] of [...points,l.bank]){
+ for(const [x,y] of points){
   loX=Math.min(x,loX);hiX=Math.max(x,hiX);loY=Math.min(y,loY);hiY=Math.max(y,hiY)
  }
  // Share the world map's axes. Only the endpoint colors change on the return trip.
@@ -11168,46 +11197,83 @@ function paint(c,l,from){
   a.fillStyle=(i===0)===(from===l.from)?'#8ff3da':'#ffcd73'
   a.beginPath();a.arc(...p,13/s,0,Math.PI*2);a.fill();a.lineWidth=4/s;a.strokeStyle='#162f33';a.stroke()
  }
- if(chartPrefs.settlements&&heightData){
-  const span=88/s
-  a.drawImage(miniature.lightField(l.hamlet),l.hamlet.x-span/2,l.hamlet.y-span/2,span,span)
- }
  a.restore()
 }
-let filter='',stamp=''
+// Preview and sailing orders are temporary. The survey record stays in the save.
+let owner,previewPort,filter,stamp='',showFiled=false
+function resetRoute(){
+ const dest=el('destSelect')
+ if(state.chartDestination===state.location||state.chartDestination===dest.value)delete state.chartDestination
+ el('travelMode').value='direct'
+ dest.replaceChildren()
+ dest.dataset.cleared=state.location
+ panel.open=false
+ panel.querySelector('section').replaceChildren()
+ panel.ontoggle=null
+ filter='';stamp='';showFiled=false
+}
+function clearOrder(){
+ if(state.travel||el('travelMode').value!=='deep')return
+ resetRoute()
+ window.straitView?.reset()
+ renderRoutes();save()
+ el('destSelect').focus()
+ if(mapIsVisible())draw(0,true)
+}
 function register(){
- const n=state.location,active=get(state.travel?.deep),k=[n,count(),active?.id,!!state.travel,state.vessel?.port,chartKey,chartPrefs.settlements].join('|')
+ const n=state.location,active=get(state.travel?.deep)
+ if(owner!==state){
+  owner=state;stamp='';showFiled=false
+  filter=count()||state.strait?.trips?.[0]?.deep?'':null
+ }
+ const k=[n,lanes.map(l=>+done(l)).join(''),active?.id,!!state.travel,state.vessel?.port,chartKey].join('|')
  if(k===stamp)return
  stamp=k
- const here=local(n)
- panel.querySelector('summary').textContent='Deep-water passages · '+count()+' / '+lanes.length+' surveyed'
+ const here=local(n),total=count(),all=total===lanes.length
+ panel.querySelector('summary').textContent='Deep-water passages · '+total+' / '+lanes.length+' surveyed'
  const view=panel.querySelector('section')
- const choices=[...here,...lanes.filter(l=>!here.includes(l))]
- view.innerHTML='<p>Take a public ferry or sail your own ship. The chart office pays '+formatMoney(reward)+' for the first lawful crossing of each passage, plus '+formatMoney(40)+' for completing all eight. Either direction counts.</p><label>Passage chart<select aria-label="Passage chart">'+choices.map(l=>'<option value="'+l.id+'">'+l.name+(other(l,n)?' · from here':'')+(done(l)?' ✓':'')+'</option>').join('')+'</select></label><div class="soundDetail"></div>'
- const sel=view.querySelector('select'),detail=view.lastElementChild
- sel.value=active?.id||((get(filter)&&(!here.length||other(get(filter),n)))?filter:choices[0].id)
+ if(previewPort!==n&&filter&&here.length&&!here.some(l=>l.id===filter))filter=null
+ previewPort=n
+ const ordered=[...here,...lanes.filter(l=>!here.includes(l))]
+ view.innerHTML='<p>'+(all?'All eight surveys filed. Show surveyed passages to sail them again.':'Take a public ferry or sail your own ship. The chart office pays '+formatMoney(reward)+' for the first lawful crossing of each passage, plus '+formatMoney(40)+' for completing all eight. Either direction counts.')+'</p>'+(total?'<label class="showFiled"><input type="checkbox" id="showSurveyed">Show surveyed passages ('+total+')</label>':'')+'<label>Passage chart<select aria-label="Passage chart"></select></label><div class="soundDetail"></div>'
+ const sel=view.querySelector('select'),detail=view.lastElementChild,toggle=view.querySelector('#showSurveyed')
  function draw(){
-  const l=get(sel.value);filter=l.id
+  const l=get(sel.value)
+  detail.replaceChildren()
+  if(!l||!panel.open)return
   const dest=other(l,n),a=dest?n:l.from,b=dest||l.to
-  detail.innerHTML='<div class="soundMap"><canvas width="720" height="720" role="img" aria-label="North-up chart of '+l.name+' from '+a+' to '+b+'"></canvas><span class="soundNorth" aria-hidden="true">N</span></div><div class="soundNotes"><div class="soundCourse"><span>'+a+'</span>'+(dest?'→':'↔')+'<span>'+b+'</span></div><span class="soundDistance">'+Math.round(l.km)+' km</span><p>'+(done(l)?'Filed · '+l.story:l.shore+' lies on the eastern shore. There is no passenger landing.')+'</p></div>'
+  detail.innerHTML='<div class="soundMap"><canvas width="720" height="720" role="img" aria-label="North-up chart of '+l.name+' from '+a+' to '+b+'"></canvas><span class="soundNorth" aria-hidden="true">N</span></div><div class="soundNotes"><div class="soundCourse"><span>'+a+'</span>'+(dest?'→':'↔')+'<span>'+b+'</span></div><span class="soundDistance">'+Math.round(l.km)+' km</span><p>'+description(l)+'</p></div>'
   paint(detail.querySelector('canvas'),l,a)
   const notes=detail.lastElementChild
   if(state.travel)return
-  const link=(label,to,m)=>{
-   const b=document.createElement('button');b.type='button';b.textContent=label
-   b.onclick=()=>{panel.open=false;openConnection(to,m)};notes.append(b)
+  function action(label,fn){
+   const button=document.createElement('button');button.type='button';button.textContent=label
+   button.onclick=fn;notes.append(button)
   }
+  const link=(label,to,m)=>action(label,()=>{panel.open=false;openConnection(to,m)})
   if(dest){
    link('Plan passage to '+dest,dest,'deep')
-   if(state.vessel?.port===n){
-    const ship=document.createElement('button');ship.type='button';ship.textContent='Sail your ship'
-    ship.onclick=()=>Shipyard.show(l.id);notes.append(ship)
-   }
+   if(state.vessel?.port===n)action('Sail your ship',()=>Shipyard.show(l.id))
   }else for(const port of [a,b])if(playerPlan(n,port,'direct'))link('Travel to '+port,port,'direct')
+  action('Clear preview',()=>{sel.value=filter='';draw();sel.focus({preventScroll:true})})
  }
- sel.onchange=draw
- panel.ontoggle=()=>{if(panel.open)draw()}
- if(panel.open)draw()
+ function options(){
+  const choices=ordered.filter(l=>showFiled||!done(l)||active===l)
+  sel.replaceChildren(new Option(choices.length?'Choose a passage':'All passages surveyed',''))
+  for(const l of choices)sel.add(new Option(l.name+(other(l,n)?' · from here':'')+(done(l)?' · surveyed':''),l.id))
+  sel.disabled=!choices.length
+  if(filter===null)filter=choices[0]?.id||''
+  if(!choices.some(l=>l.id===filter))filter=''
+  sel.value=active?.id||filter
+  draw()
+ }
+ if(toggle){
+  toggle.checked=showFiled
+  toggle.onchange=()=>{showFiled=toggle.checked;options()}
+ }
+ sel.onchange=()=>{filter=sel.value;draw()}
+ panel.ontoggle=draw
+ options()
 }
 function atlasEntries(add){
  add('Deep water','The chart office','Open Route and choose Deep-water passages. Take one ferry ticket or use your own ship. You may record each passage once, in either direction. The eastern hamlets are landmarks without passenger quays.','Offshore, only '+chance+'% of pirate attacks bring a report. Other penalties still apply. Escorted convoys require extra coal and ammunition, and their defenders face tougher raiders.')
@@ -11223,7 +11289,7 @@ function bankLights({left,top,scale}){
   miniature.town(hamlet,{x,y},scale)
  }
 }
-return {get,bankLights,local,other,plan,exposed,report,escort,position,land,passage,card,register,atlasEntries,chance}
+return {get,bankLights,local,other,plan,exposed,report,escort,position,land,passage,card,clearOrder,register,atlasEntries,chance}
 })()
 
 
