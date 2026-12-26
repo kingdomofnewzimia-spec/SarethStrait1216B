@@ -1277,6 +1277,7 @@ if(key==='relief')terrainLight.prepare();
 try{localStorage.setItem('moroviaChartPreferences',JSON.stringify(chartPrefs));}catch{}
 if(['watercolor','topo'].includes(key)){
       composeChart().catch(()=>toast('The selected chart layer could not load.'));
+}else if(key==='detail'){resize();
 }else if(key==='weather'||key==='zoom'){
       terrainJob++;terrainStamp='';draw(0,true);
 }else if(mapIsVisible()){draw(0,true);}
@@ -2664,7 +2665,11 @@ return 1;
 }
 
 const canvas=el('map'), ctx=canvas.getContext('2d'); let dpr=1;
-function resize(){if(!canvas.clientWidth||!canvas.clientHeight)return;const cw=Math.max(1,canvas.clientWidth), ch=Math.max(1,canvas.clientHeight); const targetScale=Math.min(1.22,Math.max(1.0,window.devicePixelRatio||1)); const scale=Math.max(1,Math.min(targetScale,1550/Math.max(window.innerWidth,window.innerHeight))); dpr=scale; const w=Math.round(cw*scale),h=Math.round(ch*scale); if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h;terrainJob++;terrainStamp='';} draw(0,true);}
+function resize(){if(!canvas.clientWidth||!canvas.clientHeight)return;const cw=Math.max(1,canvas.clientWidth), ch=Math.max(1,canvas.clientHeight);
+ // Render the chart at display density within a fixed backing-store budget.
+ const pixels=chartPrefs.detail===0?1650000:3600000;
+ dpr=Math.max(1,Math.min(window.devicePixelRatio||1,2.5,Math.sqrt(pixels/(cw*ch)),4096/Math.max(cw,ch)));
+ const scale=dpr; const w=Math.round(cw*scale),h=Math.round(ch*scale); if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h;terrainJob++;terrainStamp='';} draw(0,true);}
 window.addEventListener('resize',resize);
 const TAU=Math.PI*2, LOCKED_GLOBE_SCALE=6.63; // closer globe chart (~10% more zoomed in for stronger depth)
 function wrapPi(a){while(a<-Math.PI)a+=TAU;while(a>Math.PI)a-=TAU;return a;}
@@ -3973,7 +3978,9 @@ const bg=ctx.createRadialGradient(canvas.width/2,canvas.height/2,0,canvas.width/
   bg.addColorStop(0,'#101827');bg.addColorStop(1,'#020407');ctx.fillStyle=bg;ctx.fillRect(0,0,canvas.width,canvas.height);
 const {left,top,scale}=center.view;
   ctx.imageSmoothingEnabled=true;ctx.imageSmoothingQuality='high';
-  window.straitView?.frame(center.view);ctx.drawImage(terrainLayer,left,top,MAP_W*scale,MAP_H*scale);world?.ground(center.view);
+  window.straitView?.frame(center.view);
+  if(world)world.ground(center.view);
+  else ctx.drawImage(terrainLayer,left,top,MAP_W*scale,MAP_H*scale);
   window.House?.atmosphere(center.view);
   
   const film=world?.cinematic();
@@ -14030,7 +14037,8 @@ function camera(p,normal){
 function ground(v){
  view=v;W=canvas.width/dpr;H=canvas.height/dpr;S=v.scale/dpr;X=v.left/dpr;Y=v.top/dpr
  enter()
- if(pref.detail&&quality>0&&S>1.24)terrain()
+ if(pref.detail&&quality>0&&v.scale>1.08)terrain.paint()
+ else{terrain.reset();baseTerrain()}
  if(quality>0&&S>.86&&(chartPrefs.sunCycle||wet>.08||white>.08))landLight()
  terrainLight.paint(a,X,Y,S,frameLight,rough)
  if(chartPrefs.waterMotion&&motion){
@@ -14044,28 +14052,156 @@ function ground(v){
 }
 
 
-// High zoom relief tiles are generated lazily from the original painted atlas.
-// All grain, planting, cliff hatching and bank edges stay fixed in world coordinates.
-const tiles=new Map(),size=112
-let tileKey='',channel=null,channelBands=null
-function texture(tx,ty,density){
- const D=size*density,c=document.createElement('canvas')
- c.width=c.height=D
- const b=c.getContext('2d',{willReadFrequently:true}),ox=tx*size,oy=ty*size
- b.imageSmoothingQuality='high'
- b.drawImage(terrainLayer,ox,oy,size,size,0,0,D,D)
- const frame=b.getImageData(0,0,D,D),data=frame.data
- const random=rand(3219*tx+853*ty+731),map=defaultAtlas
- for(let j=0,k=0;j<D;j++)for(let i=0;i<D;i++,k+=4){
-  const z=sample(ox+i/density,oy+j/density),h=heightData[z],n=z*4
-  const grain=(random()+random()-1)*(h?18:6)
-  const sh=h?(map[n+1]-(map[n+5]+map[n-3]+map[n+MAP_W*4+1]+map[n-MAP_W*4+1])*.25)*.26:0
-  const q=grain+(sh||0)
-  data[k]+=q;data[k+1]+=q;data[k+2]+=q*.85
+// The navigation grid stays in atlas units. Each visible patch has a one-unit
+// gutter so fractional camera positions sample real neighbours across the join.
+function baseTerrain(){a.drawImage(terrainLayer,X,Y,MAP_W*S,MAP_H*S)}
+const size=112
+let channel=null,channelBands=null
+function terrainSampler(width,height,atlas,side,heightMap,topo,wash){
+ const {min,max,floor,abs}=Math
+ // Learn small strokes from the atlas itself. At quarter scale, classify each
+ // patch by the direction of its gradient and the curvature of its ridges.
+ // Transfer just the fine luminance variation, never the patch's colours.
+ const grain=new Int8Array(width*height),groups=new Map()
+ function signature(c,l,r,t,b){
+  const x=r-l,y=b-t,slope=Math.sqrt(x*x+y*y)
+  const direction=slope<14?0:1+(Math.round(Math.atan2(y,x)*6/Math.PI)+12)%12
+  const grade=min(3,floor(slope/38))
+  const ridge=(l+r-t-b)*.5,bend=c-(l+r+t+b)*.25
+  return ((grade*13+direction)*5+min(4,max(0,floor(2.5+bend/15))))*3+(ridge>12?2:ridge<-12?0:1)
  }
- b.putImageData(frame,0,0)
+ function index(){
+  const tone=new Uint8Array(width*height)
+  for(let i=0,p=0;i<tone.length;i++,p+=4)tone[i]=(atlas[p]+atlas[p+1]*2+atlas[p+2])>>2
+  const line=new Uint16Array(tone.length)
+  for(let i=2;i<tone.length-2;i++)line[i]=tone[i-2]+4*tone[i-1]+6*tone[i]+4*tone[i+1]+tone[i+2]
+  for(let i=width*2;i<tone.length-width*2;i++){
+   const avg=(line[i-width*2]+4*line[i-width]+6*line[i]+4*line[i+width]+line[i+width*2])/256
+   grain[i]=min(74,max(-74,tone[i]-avg))
+  }
+  function mean(k){
+   let sum=0
+   for(let y=k;y<k+width*4;y+=width)sum+=tone[y]+tone[y+1]+tone[y+2]+tone[y+3]
+   return sum/16
+  }
+  for(let y=6;y<height-8;y+=4)for(let x=6;x<width-8;x+=4){
+   const i=y*width+x,j=i+2*width+2
+   if(atlas[4*j+2]-atlas[4*j+1]>17)continue
+   const key=signature(mean(i),mean(i-4),mean(i+4),mean(i-4*width),mean(i+4*width))
+   if(!groups.has(key))groups.set(key,[])
+   groups.get(key).push(i)
+  }
+ }
+ index()
+ // Sine-squared weights crossfade overlapping strokes. World coordinates
+ // keep the same texture when a tile is reloaded or a neighbouring tile pans in.
+ const patch=new Float32Array(((side+2)*4)**2)
+ const fade=[.038,.309,.691,.962,.962,.691,.309,.038]
+ function strokes(ox,oy){
+  const w=(side+2)*4
+  patch.fill(0)
+  for(let y=-1;y<=side+2;y++)for(let x=-1;x<=side+2;x++){
+   const X=min(width-2,max(1,x+ox)),Y=min(height-2,max(1,y+oy))
+   const i=4*(Y*width+X)+1
+   const bank=groups.get(signature(atlas[i],atlas[i-4],atlas[i+4],atlas[i-width*4],atlas[i+width*4]))
+   if(!bank)continue
+   let hash=Math.imul(X+1831*Y,0x9e3779b9)
+   hash=Math.imul(hash^(hash>>>16),0x85ebca6b)
+   const j=bank[(hash>>>0)%bank.length],left=x*4-2,top=y*4-2
+   for(let v=max(0,-top);v<min(8,w-top);v++){
+    const row=j+(v-2)*width-2,k=(v+top)*w+left
+    for(let u=max(0,-left);u<min(8,w-left);u++)patch[k+u]+=grain[row+u]*fade[u]*fade[v]
+   }
+  }
+ }
+ // Precompute the four cubic weights for every subpixel phase.
+ function kernel(d){
+  const taps=[]
+  for(let i=0;i<d;i++){
+   const phase=(i+.5)/d-.5,base=floor(phase),u=phase-base,v=1-u
+   taps.push([base-1,-.5*u*v*v,1-u*u*(2.5-1.5*u),1-v*v*(2.5-1.5*v),-.5*v*u*u])
+  }
+  return taps
+ }
+ const kernels={2:kernel(2),4:kernel(4)}
+ const pitch=(side+4)*4
+ const rows=new Float32Array((side+8)*pitch*4),fine=new Float32Array(pitch*pitch*4)
+ const levels=new Float32Array(pitch*pitch)
+ return function render(tx,ty,d){
+  const ox=tx*side-2,oy=ty*side-2,N=(side+4)*d,D=N-2*d
+  const taps=kernels[d],out=new Uint8ClampedArray(D*D*4)
+  for(let y=0;y<side+8;y++){
+   const row=min(height-1,max(0,oy+y-2))*width
+   for(let x=0,k=y*N*4;x<N;x++,k+=4){
+    const [offset,a,b,c,e]=taps[x%d],i=ox+floor(x/d)+offset
+    const l=(row+min(width-1,max(0,i)))*4,m=(row+min(width-1,max(0,i+1)))*4
+    const n=(row+min(width-1,max(0,i+2)))*4,r=(row+min(width-1,max(0,i+3)))*4
+    for(let j=0;j<3;j++)rows[k+j]=a*atlas[l+j]+b*atlas[m+j]+c*atlas[n+j]+e*atlas[r+j]
+    if(topo)rows[k+3]=a*heightMap[l>>2]+b*heightMap[m>>2]+c*heightMap[n>>2]+e*heightMap[r>>2]
+   }
+  }
+  const stride=N*4
+  for(let y=0;y<N;y++){
+   const [offset,a,b,c,e]=taps[y%d]
+   let i=(floor(y/d)+offset+2)*stride
+   for(let x=0,k=y*stride;x<N;x++,k+=4,i+=4){
+    for(let j=i;j<i+3;j++)fine[k+j-i]=a*rows[j]+b*rows[j+stride]+c*rows[j+2*stride]+e*rows[j+3*stride]
+    if(topo)levels[k>>2]=a*rows[i+3]+b*rows[i+3+stride]+c*rows[i+3+stride*2]+e*rows[i+3+stride*3]
+    fine[k+3]=fine[k]*.28+fine[k+1]*.57+fine[k+2]*.15
+   }
+  }
+  // Enhance the narrow ridges in luminance only, rolling off at strong
+  // transitions such as white surf and snow. Leave calm water smooth.
+  const u=d*4,v=d*stride,step=4/d,dx=u/2,dy=v/2,rowSize=(side+2)*4
+  strokes(ox+1,oy+1)
+  for(let y=d,p=0;y<N-d;y++){
+   const line=(y-d)*step*rowSize
+   for(let x=d,k=(y*N+d)*4;x<N-d;x++,k+=4,p+=4){
+    const r=fine[k],g=fine[k+1],b=fine[k+2],i=k+3,h=fine[i]
+    const west=fine[i-u],east=fine[i+u],north=fine[i-v],south=fine[i+v]
+    const edge=h-(west+east+north+south)*.25
+    const strength=min(1,(abs(east-west)+abs(south-north)+abs(edge)*2)/90)
+    const land=min(1,max(0,(g-b+35)/38))
+    const pos=line+(x-d)*step
+    const brush=d===4?patch[pos]:(patch[pos]+patch[pos+1]+patch[pos+rowSize]+patch[pos+rowSize+1])*.25
+    // Tighten edges along their local normal, leaving detail along a ridge intact.
+    const right=fine[i+dx],left=fine[i-dx],up=fine[i-dy],down=fine[i+dy]
+    const gx=right-left,gy=down-up,norm=gx*gx+gy*gy
+    const mixed=(fine[i+dx+dy]+fine[i-dx-dy]-fine[i+dx-dy]-fine[i-dx+dy])*.5
+    const curve=(gx*gx*(2*h-left-right)+gy*gy*(2*h-up-down)-gx*gy*mixed)/(norm+32)
+    const slope=Math.sqrt(norm)
+    const cut=curve/(abs(curve)+2+norm*.00028)
+    const relief=edge*.95/(1+abs(edge)*.039)+slope*.345*cut+brush*(.045+.55*land+.95*strength)
+    const tone=relief*min(1,max(0,h*.028),max(0,(255-h)*.033))
+    // Distance to the nearest contour, in display samples. This keeps
+    // isolines fine and continuous on steep slopes and shallow banks.
+    const q=k>>2,z=levels[q]
+    let ink=wash ? .91 : 1
+    if(topo&&z>20){
+     const ax=levels[q+1]-levels[q-1],ay=levels[q+N]-levels[q-N]
+     const change=Math.sqrt(ax*ax+ay*ay)
+     const distance=abs((z+8.5)%16-8)
+     const coverage=min(1,max(0,.5+d*.19-2*distance/(change+.001)))
+     ink*=1-.25*coverage*min(1,change*6)
+    }
+    out[p]=(r+tone)*ink+(wash?243*.09:0)
+    out[p+1]=(g+tone)*ink+(wash?229*.09:0)
+    out[p+2]=(b+tone)*ink+(wash?196*.09:0)
+    out[p+3]=255
+   }
+  }
+  return out
+ }
+}
+
+function paintTile(tx,ty,density,pixels){
+ const D=(size+2)*density,c=document.createElement('canvas')
+ c.width=c.height=D
+ const b=c.getContext('2d',{alpha:false})
+ b.putImageData(new ImageData(pixels,D,D),0,0)
  if(!pref.scenery)return c
- b.scale(density,density)
+ const random=rand(3219*tx+853*ty+731),map=defaultAtlas,ox=tx*size,oy=ty*size
+ b.scale(density,density);b.translate(1,1)
  for(let i=0;i<2350;i++){
   const x=random()*size,y=random()*size,j=sample(ox+x,oy+y),h=heightData[j]
   if(!h)continue
@@ -14082,21 +14218,99 @@ function texture(tx,ty,density){
  }
  return c
 }
-function terrain(){
- const density=quality===2&&S>2.3?4:2
- const id=chartKey+'-'+density+'-'+pref.scenery
- if(tileKey!==id){tiles.clear();tileKey=id}
- const span=size*S
- const sx=max(0,floor(-X/span)),ex=min(Math.ceil(MAP_W/size),Math.ceil((W-X)/span))
- const sy=max(0,floor(-Y/span)),ey=min(Math.ceil(MAP_H/size),Math.ceil((H-Y)/span))
- let budget=quality===2?2:3
- for(let j=sy;j<ey;j++)for(let i=sx;i<ex;i++){
-  const k=j*32+i
-  let v=tiles.get(k)
-  if(!v&&budget>0){v=texture(i,j,density);budget--;if(tiles.size>=48)tiles.delete(tiles.keys().next().value)}
-  if(v){tiles.delete(k);tiles.set(k,v);a.drawImage(v,X+i*span,Y+j*span,span+.25,span+.25)}
+
+// Compute the nearest visible tiles first. A small queue keeps a quick pan
+// from queuing work for an old view. The original chart remains underneath.
+const terrain=(()=>{
+ const tiles=new Map(),budget=44*1024*1024
+ function inputs(){return [MAP_W,MAP_H,defaultAtlas,size,heightData,chartPrefs.topo,chartPrefs.watercolor]}
+ let key='',worker=null,local=null,active=[],waiting=[],bytes=0
+ function reset(){
+  if(!key)return
+  worker?.terminate()
+  worker=null;local=null;active=[];waiting=[];key='';bytes=0;tiles.clear()
  }
-}
+ function finish(job,data){
+  if(job!==active[0])return
+  active.shift()
+  const {x,y,d,id}=job
+  const tile=paintTile(x,y,d,data)
+  bytes+=tile.width*tile.height*4
+  while(bytes>budget&&tiles.size){
+   const oldest=tiles.keys().next().value,c=tiles.get(oldest)
+   tiles.delete(oldest);bytes-=c.width*c.height*4
+   c.width=c.height=0
+  }
+  tiles.set(id,tile)
+  next()
+ }
+ function fallback(){
+  worker?.terminate();worker=null
+  local=terrainSampler(...inputs())
+  waiting.unshift(...active);active=[]
+  next()
+ }
+ function startWorker(){
+  let url
+  try{
+   const program=`let render
+    onmessage=({data})=>{
+     if(!render){render=(${terrainSampler.toString()})(...data);return}
+     const pixels=render(...data)
+     postMessage(pixels,[pixels.buffer])
+    }`
+   url=URL.createObjectURL(new Blob([program],{type:'text/javascript'}))
+   const thread=new Worker(url)
+   worker=thread
+   thread.onmessage=e=>{if(thread===worker)finish(active[0],e.data)}
+   thread.onerror=e=>{e.preventDefault();if(thread===worker)fallback()}
+   thread.postMessage(inputs())
+  }catch{fallback()}finally{if(url)URL.revokeObjectURL(url)}
+ }
+ function next(){
+  while(waiting.length&&active.length<(worker?5:1)){
+   const job=waiting.shift()
+   active.push(job)
+   const {x,y,d}=job
+   if(worker)worker.postMessage([x,y,d])
+   else setTimeout(()=>{if(job===active[0])finish(job,local(x,y,d))},0)
+  }
+ }
+ function paint(){
+  const style=chartKey+'-'+pref.scenery
+  if(style!==key){reset();key=style;startWorker()}
+  const span=size*S
+  const sx=max(0,floor(-X/span)),ex=min(Math.ceil(MAP_W/size),Math.ceil((W-X)/span))
+  const sy=max(0,floor(-Y/span)),ey=min(Math.ceil(MAP_H/size),Math.ceil((H-Y)/span))
+  // Choose a stable density for the viewport even if the camera crosses
+  // a tile edge. Reserve space for outstanding jobs during fast pans.
+  const count=(Math.ceil(W/span)+1)*(Math.ceil(H/span)+1)+5
+  const d=view.scale>2.03&&count*(size+2)**2*64<=budget?4:2
+  const visible=[]
+  waiting=[]
+  for(let y=sy;y<ey;y++)for(let x=sx;x<ex;x++){
+   const id=(y*32+x)*8+d,tile=tiles.get(id)
+   if(tile){
+    tiles.delete(id);tiles.set(id,tile)
+    visible.push({tile,x,y})
+   }else if(!active.some(job=>id===job.id)){
+    const dx=X+(x+.5)*span-W/2,dy=Y+(y+.5)*span-H/2
+    waiting.push({id,x,y,d,distance:dx*dx+dy*dy})
+   }
+  }
+  if(visible.length<(ex-sx)*(ey-sy))baseTerrain()
+  a.save();a.beginPath();a.rect(X,Y,MAP_W*S,MAP_H*S);a.clip()
+  a.imageSmoothingQuality='low'
+  for(const {tile,x,y} of visible){
+   a.drawImage(tile,X+x*span-S,Y+y*span-S,span+2*S,span+2*S)
+  }
+  a.restore()
+  waiting.sort((a,b)=>a.distance-b.distance)
+  next()
+ }
+ return {paint,reset}
+})()
+
 // Thin coats of snow, water and autumn color follow the painted relief.
 // Cache the static masks. Only their opacity varies as the weather changes.
 const coverTiles=new Map()
@@ -14130,8 +14344,12 @@ function coatLandscape(kind,strength){
  const span=size*S
  a.globalAlpha=limit(strength)
  for(let j=max(0,floor(-Y/span));j<min(MAP_H/size,(H-Y)/span);j++)
-  for(let i=max(0,floor(-X/span));i<min(MAP_W/size,(W-X)/span);i++)
-   a.drawImage(coverTile(i,j,kind),X+i*span,Y+j*span,span+.12,span+.12)
+  for(let i=max(0,floor(-X/span));i<min(MAP_W/size,(W-X)/span);i++){
+   // Translucent masks must meet, never overlap at snow or rain boundaries.
+   const l=Math.round((X+i*span)*dpr),r=Math.round((X+(i+1)*span)*dpr)
+   const t=Math.round((Y+j*span)*dpr),b=Math.round((Y+(j+1)*span)*dpr)
+   a.drawImage(coverTile(i,j,kind),l/dpr,t/dpr,(r-l)/dpr,(b-t)/dpr)
+  }
  a.globalAlpha=1
 }
 function landLight(){
@@ -14973,13 +15191,14 @@ function mount(){
    pref[k]=slider?input.valueAsNumber:input.checked
    if(k==='animated'&&!pref.animated){bolt=null;leadX=leadY=0}
    update();store();listen()
+   if(k==='detail'||k==='scenery')draw(0,true)
   }
   host.append(l);update()
  }
  control('environment','World & weather',true);control('vehicles','Travel sounds',true)
  control('duck','Soften music during loud events')
  control('follow','Look ahead on the route')
- control('detail','Detailed terrain and waterways')
+ control('detail','High-resolution terrain and waterways')
  control('animated','Animate the landscape')
  control('flashes','Lightning and timed thunder')
  const layers=document.createElement('details')
