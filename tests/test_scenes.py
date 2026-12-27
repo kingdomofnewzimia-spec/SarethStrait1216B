@@ -20,6 +20,12 @@ def test_scenes():
         js = page.evaluate
         page.click('.seaMenu .gilded')
         page.click('#startNew')
+        assert js("""async () => {
+          const pets = Array.from(document.querySelectorAll('#companionPicker img'))
+          await Promise.all(pets.map(async img=>{img.loading='eager';await img.decode()}))
+          return pets.length===10 && new Set(pets.map(img=>img.src)).size===10 &&
+                 pets.every(img=>img.naturalWidth===img.naturalHeight && img.naturalWidth>300)
+        }""")
         page.click('#appSubmit')
         page.wait_for_selector('#studioStoryInner [data-scene-art="windows-2"]')
         page.click('[data-first-job]')
@@ -81,6 +87,27 @@ def test_scenes():
             return img.naturalWidth>1500
           }))
         }""") == [True]*12
+        # Every species needs its own frame, including the seal in older encounters.
+        assert js("""async () => {
+          const positions = new Set(), urls = new Set()
+          for (const [group,frames] of Object.entries(animalFrames)) {
+            for (const i of Object.keys(frames)) {
+              const tmp = document.createElement('div')
+              tmp.innerHTML = SarethArt.art(group,Number(i),'Wildlife')
+              const span = tmp.querySelector('.ssPicture')
+              const url = span.style.backgroundImage.slice(5,-2)
+              positions.add(url + '/' + span.style.backgroundPosition)
+              urls.add(url)
+            }
+          }
+          await Promise.all(Array.from(urls, async url=>{
+            const img = new Image()
+            img.src=url
+            await img.decode()
+            if (img.naturalWidth < 1500 || img.naturalHeight < 1000) throw Error('Wildlife resolution')
+          }))
+          return [positions.size,urls.size]
+        }""") == [39,10]
         page.set_viewport_size({'width': 360,'height': 684})
         js("""() => {
           const card=passageCards[0]
