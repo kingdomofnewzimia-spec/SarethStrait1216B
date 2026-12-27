@@ -1,0 +1,189 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bloodhunt · Merchants of the Sareth Strait</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:radial-gradient(ellipse at 85% 0%,#245050,transparent 62%),#081e25;color:#fff2d6;font:16px/1.6 system-ui,sans-serif;min-height:100svh;display:grid;place-items:center;padding:clamp(12px,3vw,44px)}
+main{width:min(100%,680px);padding:clamp(18px,4.5vw,48px);background:#0b2429;border:1px solid #aa884c;outline:1px solid #a8874d60;outline-offset:-7px;box-shadow:0 30px 60px #0004}
+header{text-align:center}
+svg{width:112px;color:#e0bb73}
+small{font:bold 12px/1.45 system-ui,sans-serif;letter-spacing:.16em;text-transform:uppercase;color:#edc884;display:block}
+h1{font:500 clamp(42px,9vw,72px)/1.1 Georgia,serif;letter-spacing:-.025em;margin:8px 0 24px}
+p{margin:10px 0}
+b{color:#6a2231}
+section{background:#f4ecd5;color:#203c39;padding:8px clamp(15px,3vw,26px);border-radius:3px;border-top:4px solid #a8874d}
+footer{margin-top:22px;text-align:center}
+#status{font:normal 18px/1.4 Georgia,serif}
+progress{width:100%;height:9px;accent-color:#e6c180}
+#actions{display:flex;gap:12px;justify-content:center;flex-wrap:wrap}
+button,a{flex:auto;display:inline-block;background:#eac983;padding:13px 17px;border:1px solid #eac983;border-radius:4px;color:#152b2b;font:700 16px/1.3 system-ui,sans-serif;cursor:pointer;text-decoration:none}
+a{background:transparent;color:#ffdfa1}
+button:hover,a:hover{box-shadow:inset 0 0 0 1px currentColor}
+:focus-visible{outline:3px solid #ffedb6;outline-offset:4px}
+details{margin:16px 0 0;color:#e6ddc4;font-size:14px}
+summary{cursor:pointer;text-decoration:underline;text-underline-offset:4px}
+input{width:100%;max-width:336px;font-size:15px;padding:7px 0}
+[hidden]{display:none!important}
+</style>
+<main>
+<header>
+<svg viewBox="0 0 148 78" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
+<circle cx="74" cy="35" r="30"/><path d="M0 35h46M102 35h46M34 30l5 5-5 5-5-5zM114 30l5 5-5 5-5-5z"/>
+<path d="M72 13a22 22 0 1 0 23 26A20 20 0 0 1 72 13Z" fill="#e3bf74" stroke="none"/>
+<path d="M84 12q0 11 9 11-9 0-9 11 0-11-9-11 9 0 9-11" fill="currentColor"/>
+<path d="M74 41c-1 7-10 16-10 22a10 10 0 1 0 20 0c0-6-9-15-10-22Z" fill="#792b3b"/>
+</svg>
+<small>Merchants of the Sareth Strait</small>
+<h1>Bloodhunt</h1>
+</header>
+<section>
+<p><b>Red Vigil</b> · Take the first cup, then make camp and open Rest. Hunt along roads, on camel trails or aboard a ship. After dark, the quarry is easier to catch and witnesses are scarce.</p>
+<p><b>Watch reports</b> · A witness can raise your Wanted level even if the hunt fails. While wanted, buy a day of pirate hunter intel in camp, Route or City services.</p>
+</section>
+<footer>
+<p role="status" id="status">Preparing the game…</p>
+<progress aria-label="Preparing game" id="progress"></progress>
+<div id="actions" hidden><button id="play">Play now</button><a id="download" download="Merchants of the Sareth Strait - Bloodhunt.html">Download offline game</a></div>
+<details id="local">
+<summary>Use a local copy of the game</summary>
+<p>Choose the original <b style="color:inherit">index.html</b> included with this preview. The game is assembled on this device. Your file stays here.</p>
+<input aria-label="Choose original game file" id="file" type="file" accept=".html,text/html">
+</details>
+<noscript>Open this file in a browser with JavaScript enabled.</noscript>
+</footer>
+</main>
+<script id="edits" type="application/json">
+[
+ [2515,"function advanceGameMinutes(minutes){","function advanceGameMinutes(minutes,options){"],
+ [2527,"  window.Orath?.tick();","  window.Orath?.tick(options?.bloodhunt===true);"],
+ [2532,"  advancePatrol(raceTime());renderServices();syncStraitClock();window.Strait?.tick();","  advancePatrol(raceTime());renderServices();syncStraitClock();window.Strait?.tick();\n if(activeTab==='route')renderHunterIntel('outlawNotice');"],
+ [2534,"function advanceGameHours(hours){advanceGameMinutes((Number(hours)||0)*60);}","function advanceGameHours(hours,options){advanceGameMinutes((Number(hours)||0)*60,options);}"],
+ [5227,"  el('outlawNotice').textContent=patrolNotice()+' Three clean journeys lower wanted by one. At levels 1–2, contact closes the inquiry with a citation of up to 6 sel per level.';","  el('outlawNotice').textContent=patrolNotice()+' Three clean journeys lower wanted by one. At levels 1–2, contact closes the inquiry with a citation of up to 6 sel per level.';\n  renderHunterIntel('outlawNotice');"],
+ [5523,"function fillRouteInfo(){window.compareFares?.();if(activeTab==='route')window.House?.headerView();const mode=el('travelMode').value,d=el('destSelect').value;el('travelBtn').disabled=!!state.travel||!d","function fillRouteInfo(){window.compareFares?.();if(activeTab==='route')window.House?.headerView();const mode=el('travelMode').value,d=el('destSelect').value;el('travelBtn').disabled=!!state.travel||!d\n if(activeTab==='route')renderHunterIntel('outlawNotice');"],
+ [6029,"function patrolNotice(){","// A tip follows one pursuit. Closing the inquiry also drops its paid reports.\nfunction hunterOffer(){\n const rec=state.outlaw,p=rec?.patrol\n if(!rec?.wanted||rec.custody||state.conditionHold)return null\n const now=raceTime(),cost=8\n const active=Number.isFinite(p?.intelUntil)&&p.intelUntil>now\n return {p,now,cost,active,available:!!p&&!active&&state.cash>=cost}\n}\nfunction buyHunterIntel(){\n const offer=hunterOffer()\n if(!offer?.available)return\n const {p,now,cost}=offer\n p.intelUntil=now+24\n state.cash-=cost\n window.Strait?.entry('Pirate hunter intel',-cost,'Watch reports')\n return 'Pirate hunter intel · '+formatMoney(cost)+' paid. Live reports for 24 h or until the pursuit ends.'\n}\nfunction hunterBrief(p,now,dest){\n function duration(hours){\n  const m=Math.max(1,Math.ceil(hours*60-1e-6))\n  return [(m>=60?Math.floor(m/60)+' h':''),(m%60?m%60+' min':'')].filter(Boolean).join(' ')\n }\n const tr=p.tr,goal=tr?.to||p.location\n let title,detail\n if(tr){\n  const t=Math.max(0,Math.min(1,(now-tr.start)/(tr.end-tr.start)))\n  const part=passagePart(tr,t),index=tr.legs.indexOf(part.leg)\n  const from=tr.legs[index-1]?.to||tr.from,to=part.leg.to||tr.to\n  title=from+' → '+to+' · '+Math.round(part.fraction*100)+'%'\n  const km=Math.round(part.leg.km*(1-part.fraction))\n  detail=km+' km to '+to+'. Due at '+goal+' in '+duration(tr.end-now)+'.'\n  if(p.target!==goal)detail+=' New orders then send them to '+p.target+'.'\n }else{\n  title='At '+p.location\n  const wait=Math.max(p.ready||0,state.outlaw.escapeUntil||0)-now\n  detail=p.location!==p.target?'Orders for '+p.target+'. No confirmed departure.':\n   wait>0?'They can intercept you in '+duration(wait)+'.':'Checking arrivals now.'\n }\n if(tr&&state.outlaw.escapeUntil>now)detail+=' Escape protection lasts '+duration(state.outlaw.escapeUntil-now)+'.'\n const warning=dest&&[goal,p.target].includes(dest)?'Your destination is on their watch list.':\n  !state.travel&&[goal,p.target].includes(state.location)?'Your current port is on their watch list.':''\n return {title,detail,warning,remaining:duration(p.intelUntil-now)}\n}\nfunction hunterIntelMarkup(camp=false){\n const offer=hunterOffer()\n if(!offer)return ''\n const {p,now,active,cost,available}=offer\n const safe=s=>String(s).replace(/[&<>\"']/g,c=>'&#'+c.charCodeAt(0)+';')\n const info=active?hunterBrief(p,now,state.travel?.to||el('destSelect')?.value):null\n const label='Pirate hunter intel · '+(active?info.remaining+' left':'Wanted '+state.outlaw.wanted+'/5')\n const title=active?info.title:p?'The informant’s watch':'Awaiting a sighting'\n const detail=active?info.detail:!p?'No patrol located. Check back after the next report.':\n  'Track the patrol’s location, orders and arrival time for 24 h or until the pursuit ends.'+(available?'':' You need '+formatMoney(cost)+'.')\n const action=active||!p?'':'<button type=\"button\" class=\"hiBuy\" '+(camp?'data-wc=\"intel\"':'data-hunter-buy')+(available?'':' disabled')+'>Buy intel · '+formatMoney(cost)+'<\/button>'\n return '<section class=\"hunterIntel\" aria-label=\"Pirate hunter intel\"><div class=\"hiHeading\"><div><span class=\"hiLabel\">'+safe(label)+'<\/span><b class=\"hiTitle\">'+safe(title)+'<\/b><\/div>'+action+'<\/div>'+\n  '<p class=\"hiCopy\">'+safe(detail)+'<\/p>'+(info?.warning?'<p class=\"hiCopy hiWarn\">'+safe(info.warning)+'<\/p>':'')+'<\/section>'\n}\nfunction renderHunterIntel(id){\n const anchor=el(id)\n if(!anchor)return\n let box=el(id+'Intel')\n if(!state.outlaw?.wanted&&!box)return\n if(!box){\n  box=document.createElement('div')\n  box.id=id+'Intel'\n  anchor.after(box)\n  box.addEventListener('click',e=>{\n   if(!e.target.closest('button[data-hunter-buy]:enabled')||checkMerchantCondition())return\n   const result=buyHunterIntel()\n   if(result){addLog(result,'ledger');flushLedger();refresh()}\n  })\n }\n const markup=hunterIntelMarkup()\n if(box._report!==markup){box.innerHTML=markup;box.hidden=!markup;box._report=markup}\n}\nfunction patrolNotice(){"],
+ [6080," el('hunterNews').textContent=patrolNotice();picker.onchange=dest.onchange=renderServices;"," el('hunterNews').textContent=patrolNotice();picker.onchange=dest.onchange=renderServices;\n renderHunterIntel('hunterNews');"],
+ [9537,"add('Beliefs and calendar','The Red Vigil','Four rites of the vesper reed','The mirror keepers serve the sacred leaf to willing initiates. Moth sight and Mirror kin ease travel without blood. Red wardens must feed every five days and Keepers of dusk every three. Carry donor flasks or visit a willing donor in town. A wash removes one rank at a time. No rite is needed to work for the court.')","add('Beliefs and calendar','The Red Vigil','Four rites of the vesper reed','The mirror keepers serve the sacred leaf to willing initiates. Moth sight and Mirror kin ease travel without blood. Red wardens must feed every five days and Keepers of dusk every three. Carry donor flasks or visit a willing donor in town. Initiates can also take a Bloodhunt from camp. An eyewitness can alert pirate hunters. A wash removes one rank at a time. No rite is needed to work for the court.')"],
+ [9540,"add('Trade and travel','Hunting and gathering','Camp on the road or a camel trail and open Hunt. At sea and on the delta, open Fish. Scout first to spot wildlife and improve the odds nearby. Catches are more likely at dawn and dusk. Darkness and rough weather make them harder.','A catch fills up to two empty meal slots. Gather local plants for a meal or a dressing. Each activity becomes available again after 40 km of travel or on a new journey. Even a failed hunt costs time and effort.','Open Field notes in your camp or at the outfitter to read about your finds. Look for different plants, game and wildlife as the terrain changes.');","add('Trade and travel','Hunting and gathering','Camp on the road or a camel trail and open Hunt. At sea and on the delta, open Fish. Scout first to spot wildlife and improve the odds nearby. Catches are more likely at dawn and dusk. Darkness and rough weather make them harder.','A catch fills up to two empty meal slots. Gather local plants for a meal or a dressing. Each activity becomes available again after 40 km of travel or on a new journey. Even a failed hunt costs time and effort.','Open Field notes in your camp or at the outfitter to read about your finds. Look for different plants, game and wildlife as the terrain changes.');\nadd('Trade and travel','Bloodhunt','After the first cup of the Red Vigil, make camp on a road, a camel trail or a ship. Look under Rest, Hunt or Fish. Scouting improves the chance of a catch. Darkness makes feeding easier and witnesses rarer.','Two hours pass even if the quarry gets away. You drink from the catch immediately. This eases thirst and renews the gifts of a Red warden or a Keeper of dusk. You can try again after 40 km or on a new journey.','A report adds one level of Wanted and forfeits your bond. A sealed flask attracts no notice. Wardens and Keepers can drink one in any travelling camp, including a carriage or airship.');\nadd('Trade and travel','Pirate hunter intel','While wanted, open Outlaw & piracy in Route, Reports from the watch in City services or Rest in camp. The informant tracks the red H for 24 hours or until the pursuit ends.','Reports give the patrol’s present leg, time to its destination and any new orders. Watch for a warning when their orders point to your next stop. Paying for information does not clear a warrant.');"],
+ [11986," const hints={cup:'stipend vouchers temple shrine public hearing civic treasury regional investor religion faith calendar festivals household ritual way of the shared cup',orath:'orathi traveling city moving court vesper reed red vigil blood hunger vampirism feeding cure missions trade',services:'politics city council alliance election governance crown diplomacy crew hire ship shipyard upgrades ferry vessel piracy outlaw town work rest',account:'tickets saves recovery health money fatigue sound settings',contracts:'jobs deliveries orders freight',league:'rankings rivals competition',market:'buy sell trade prices',merchant:'character license name portrait',journal:'story chapter investigation evidence',estate:'property equipment upgrades',stable:'mount horse',chart:'map settings clouds weather layers',minimap:'map cities',lore:'atlas history',route:'camp tent supplies upgrades rest sleep travel journey train road rail ferry skybridge eastern strait offshore survey deep water passages convoy piracy soundings',training:'tutorial practice lessons training coaching school drills help',about:'help guide controls',cargo:'goods hold',zodiac:'calendar'};"," const hints={cup:'stipend vouchers temple shrine public hearing civic treasury regional investor religion faith calendar festivals household ritual way of the shared cup',orath:'orathi traveling city moving court vesper reed red vigil blood hunger vampirism feeding cure missions trade',services:'politics city council alliance election governance crown diplomacy crew hire ship shipyard upgrades ferry vessel piracy outlaw town work rest',account:'tickets saves recovery health money fatigue sound settings',contracts:'jobs deliveries orders freight',league:'rankings rivals competition',market:'buy sell trade prices',merchant:'character license name portrait',journal:'story chapter investigation evidence',estate:'property equipment upgrades',stable:'mount horse',chart:'map settings clouds weather layers',minimap:'map cities',lore:'atlas history',route:'camp bloodhunt feeding pirate hunters intel wanted warrant tent supplies upgrades rest sleep travel journey train road rail ferry skybridge eastern strait offshore survey deep water passages convoy piracy soundings',training:'tutorial practice lessons training coaching school drills help',about:'help guide controls',cargo:'goods hold',zodiac:'calendar'};"],
+ [13546,"Continue travelling resumes the same route without another fare.","Continue travelling resumes the same route without another fare. Red Vigil initiates can also go on a Bloodhunt from camp on roads, camel trails and ships. A witness can raise Wanted even if you miss."],
+ [13546,"A red H marks pirate hunters.","A red H marks pirate hunters. While wanted, buy a day of live patrol reports in Route, City services or camp."],
+ [15734,"function hungry(d){return d.level>=3&&now()>=d.due}","// A successful field feeding takes effect on return. Resolve it in the clock tick\n// so a flask is not opened as well when the hunt crosses a feeding deadline.\nfunction renew(d){\n d.last=now()\n d.due=d.last+intervals[d.level]\n}\nfunction campSupply(){\n const d=book()\n if(!d.level)return null\n return {rank:ranks[d.level],interval:intervals[d.level],due:d.due,flasks:d.flasks,auto:d.auto,hungry:hungry(d)}\n}\nfunction drinkInCamp(){\n const d=book()\n if(!state.travel?.camped||!window.Waycamp?.isOpen()||d.level<3||!d.flasks||d.due>=now()+intervals[d.level]-1e-6)return\n d.flasks--\n renew(d)\n tick()\n return 'You drank from a sealed flask. Gifts active · '+supply(d)+'.'\n}\nfunction hungry(d){return d.level>=3&&now()>=d.due}"],
+ [15748,"function tick(){\n const d=book(),at=now()","function tick(fieldMeal=false){\n const d=book(),at=now()\n const fed=fieldMeal===true&&state.travel?.camped&&window.Waycamp?.isOpen()"],
+ [15753,"  while(d.auto&&d.flasks&&d.due<=at){","  while(!fed&&d.auto&&d.flasks&&d.due<=at){"],
+ [15761,"   if(d.last<d.due)addLog('Blood hunger · gifts suspended. Open Orath to feed or take the cure.','incident')","   if(!fed&&d.last<d.due)addLog('Blood hunger · gifts suspended. Visit a donor, use a flask or go on a Bloodhunt in camp.','incident')"],
+ [15764,"  }","  }\n  if(fed)renew(d)"],
+ [15799,"  (d.level<3?'':risk?'<br>Blood supply falls short. Open Orath for feeding and reserve flasks.':'<br>Blood supply covers this trip before delays.')","  (d.level<3?'':risk?'<br>Blood supply falls short. Stock up in Orath or risk a Bloodhunt in camp where the route allows it.':'<br>Blood supply covers this trip before delays.')"],
+ [15931,"  out+=card(supply(d),'<p>Feed on donated blood every '+intervals[l]+' hours. One flask covers one feeding. The town donors offer one serving each day.<\/p>'+","  out+=card(supply(d),'<p>Feed every '+intervals[l]+' hours. One flask covers one feeding. The town donors offer one serving each day.<\/p>'+"],
+ [15936," if(l)out+='<p><b>Current gift<\/b> · '+(hungry(d)?'Suspended until you feed.':benefit[l])+'<\/p>'"," if(l)out+='<p><b>Current gift<\/b> · '+(hungry(d)?'Suspended until you feed.':benefit[l])+'<\/p>'\n if(l)out+='<p class=\"orNote\">In camp, take a Bloodhunt on a road, camel trail or ship. You drink from the catch. A witness can raise Wanted by one, even if the hunt fails. A sealed flask is safe.<\/p>'"],
+ [16115,"   d.last=now()\n   d.due=d.last+intervals[d.level]","   renew(d)"],
+ [16134,"return {book,season,tick,costs,level,forecast,arrivalNote,near,encounter,roadChoice,sync,art,open}","return {book,campSupply,drinkInCamp,season,tick,costs,level,forecast,arrivalNote,near,encounter,roadChoice,sync,art,open}"],
+ [16810,"#campBook .wcBook{border-top:1px solid #c7b58e;margin-top:10px}","#campBook .wcVigil,.hunterIntel{border-radius:9px;padding:12px 14px;margin:0 0 12px;box-shadow:inset 0 0 0 1px #e3b26750}\n#campBook .wcVigil{background:#432129;color:#ffeed4;border:1px solid #7a4335}\n#campBook .wcBloodHead,.hunterIntel .hiHeading{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}\n#campBook .wcVigil .wcBloodHead small,.hunterIntel .hiLabel{font:700 11px/1.35 var(--sans);text-transform:uppercase;letter-spacing:.09em;color:#efc180}\n#campBook .wcBloodHead strong{margin-top:3px;color:#fff2d5}\n#campBook .wcOverdue .wcBloodHead strong{color:#ffb49d}\n#campBook button.wcBloodhunt{width:100%;margin:9px 0 0}\n#campBook button.wcBloodhunt:enabled .wcYield{background:#772d30}\n#campBook .wcVigil p,.hunterIntel .hiCopy{font:500 14px/1.4 var(--sans);color:inherit;margin:7px 0 0}\n#campBook .wcVigil .wcRisk{color:#ffd099}\n.hunterIntel{margin:10px 0 12px;background:#163637;color:#fff1d3;border:1px solid #577571;overflow-wrap:anywhere}\n.hunterIntel .hiLabel{display:block}\n.hunterIntel .hiTitle{display:block;font:700 18px/1.3 var(--serif);margin:2px 0}\n.hunterIntel .hiWarn{color:#ffcf89}\n.hunterIntel button.hiBuy,#campBook button.hiBuy{background:#f5db9e;color:#332713;border:1px solid #bf9652;padding:8px 12px;border-radius:6px;font:700 14px/1.35 var(--sans);max-width:100%;white-space:normal;cursor:pointer}\n.hunterIntel button.hiBuy:disabled,#campBook button.hiBuy:disabled{background:#d7d1c4;color:#524938;cursor:default}\n.hunterIntel button.hiBuy:enabled:hover,#campBook button.hiBuy:enabled:hover{background:#ffedbd}\n#campBook .wcBook{border-top:1px solid #c7b58e;margin-top:10px}"],
+ [16950,"  region:c.region,delta,covered:seg?.covered??tr.km*f,severity:w.severity,","  region:c.region,near:c.name,delta,covered:seg?.covered??tr.km*f,severity:w.severity,"],
+ [17010," if(state.orath?.level>=3)text+=' Red Vigil · '+(state.orath.due<=raceTime()?'Feeding overdue.':Math.ceil(state.orath.due-raceTime())+' h until feeding.')+' '+state.orath.flasks+' flasks held.'",""],
+ [17134," return {id,h,odds,factors,rows:["," const rows=["],
+ [17138," ]}"," ]\n if(state.orath?.level>0){\n  const r=make('blood','Bloodhunt · '+h.game[0],2,fish?3:6,3,0,null,0)\n  const night=m<rise||m>=set\n  r.odds=Math.min(96,66+(night?15:light)+weather+(scouted?18:0))\n  r.risk=id==='sound'?(night?5:10):(night?12:30)\n  r.reward=r.odds+'% chance to feed'\n  rows.push(r)\n }\n return {id,h,odds,factors,scouted,rows}"],
+ [17140,"function fieldPanel(c){","function vigilPanel(c){\n if(!trip?.camped)return ''\n const v=Orath.campSupply()\n if(!v)return ''\n const o=outing(c)\n const r=o?.rows.find(row=>row.key==='blood')\n const full=v.interval&&v.due>=raceTime()+v.interval-1e-6\n const status=v.interval?(v.hungry?'Feeding overdue · gifts suspended':Math.ceil(v.due-raceTime())+' h until feeding'):'Feeding optional'\n const reserve=v.interval?button('flask','Drink flask · '+v.flasks+' left',full||!v.flasks,'wcFlask'):''\n const heading='<div class=\"wcBloodHead\"><div><small>Red Vigil · '+v.rank+'<\/small><strong>'+status+'<\/strong><\/div>'+reserve+'<\/div>'\n const hunt=r?fieldButton(r,'wcBloodhunt'):''\n const risk=r&&!r.reason?'<p class=\"wcRisk\">'+r.risk+'% chance of a report, even on a miss · Wanted +1 (max 5).'+(state.outlaw?.bond?' A report forfeits your '+formatMoney(state.outlaw.bond.amount)+' bond.':'')+'<\/p>':''\n const detail=!r?'No hunting from this berth. Bloodhunt is available on roads, camel trails and ships.':\n  (v.interval?'A catch restores your gifts for '+v.interval+' h.':'A catch eases thirst by up to 12.')+\n  ' You drink from the catch on return.'+(tab===0&&!r.reason&&!o.scouted?' '+(c.mode==='ferry'?'Watch the wake under Fish':'Scout tracks under Hunt')+' to improve your odds.':'')\n return '<section class=\"wcVigil'+(v.hungry?' wcOverdue':'')+'\" aria-label=\"Red Vigil\">'+heading+hunt+risk+'<p>'+detail+'<\/p><\/section>'\n}\nfunction fieldButton(r,extra=''){\n const changes=['Fatigue +'+r.fatigue,r.hunger?'Hunger +'+r.hunger:'',r.thirst?'Thirst +'+r.thirst:''].filter(Boolean)\n return button('field-'+r.key,'<span class=\"wcAction\"><strong>'+r.name+'<small>'+duration(r.hours)+'<\/small><\/strong>'+\n  '<span class=\"wcCost\">'+changes.join(' · ')+'<\/span><\/span>'+\n  '<span class=\"wcYield\">'+(r.reason||r.reward)+'<\/span>'+\n  (!r.reason&&r.warning?'<em class=\"wcWarning\">'+r.warning+'<\/em>':''),!!r.reason,'wcField '+extra)\n}\nfunction fieldPanel(c){"],
+ [17144," const rows=o.rows.map(r=>{\n  const changes=['Fatigue +'+r.fatigue,r.hunger?'Hunger +'+r.hunger:'',r.thirst?'Thirst +'+r.thirst:''].filter(Boolean)\n  return button('field-'+r.key,'<span class=\"wcAction\"><strong>'+r.name+'<small>'+duration(r.hours)+'<\/small><\/strong>'+\n   '<span class=\"wcCost\">'+changes.join(' · ')+'<\/span><\/span>'+\n   '<span class=\"wcYield\">'+(r.reason||r.reward)+'<\/span>'+\n   (!r.reason&&r.warning?'<em class=\"wcWarning\">'+r.warning+'<\/em>':''),!!r.reason,'wcField')\n }).join('')"," const rows=o.rows.filter(r=>r.key!=='blood').map(r=>fieldButton(r)).join('')"],
+ [17155,"function takeOuting(key){","function bloodReport(c){\n const rec=outlawRecord(),lost=!!rec.bond\n rec.wanted=Math.min(5,rec.wanted+1)\n rec.offenses++\n trip.outlawOffense=true\n trip.reportedOffense=true\n forfeitOutlawBond(rec)\n const near=cityByName.has(c.near)?c.near:trip.to\n reportSighting(near,c.mode==='ferry'?'A deckhand':'A passing drover')\n return ' A witness alerted the watch near '+near+'. Wanted '+rec.wanted+'/5.'+(lost?' Bond forfeited.':'')\n}\nfunction takeOuting(key){"],
+ [17158," const k=kit(),note=o.id+'.'+r.key,[name,detail]=o.h[r.key]"," const blood=r.key==='blood',speciesKey=blood?'game':r.key\n const k=kit(),note=o.id+'.'+speciesKey,[name,detail]=o.h[speciesKey]"],
+ [17160," discovery={id:o.id,key:r.key,name}"," discovery={id:o.id,key:speciesKey,name}"],
+ [17164," let result"," let result,fed=false,seen=false"],
+ [17167," }else{"," }else if(blood){\n  const seed=['bloodhunt',trip.from,trip.to,o.id,Math.floor(c.covered/groundRange),Math.floor(raceTime()*2)].join('|')\n  fed=randKey(seed)<r.odds/100\n  seen=randKey('witness|'+seed)<r.risk/100\n  result=name+' · Bloodhunt. '+(fed?'You drank from the catch.':c.mode==='ferry'?'The hook came free. No blood taken.':'The trail went cold. No blood taken.')\n }else{"],
+ [17176," advanceGameHours(r.hours)"," advanceGameHours(r.hours,{bloodhunt:fed})\n if(blood){\n  if(fed){\n   const eased=Math.min(12,state.thirst),v=Orath.campSupply()\n   state.thirst-=eased\n   if(eased>0)result+=' Thirst −'+Number(eased.toFixed(1))+'.'\n   if(v.interval)result+=' Gifts active for '+v.interval+' h.'\n  }\n  result+=seen?bloodReport(c):' No witnesses.'\n }"],
+ [17191,"  (message?'<div class=\"wcMessage\" role=\"status\">'+(tab===3&&discovery?SarethArt.entry(discovery.id,discovery.key,discovery.name,message.slice(discovery.name.length+3)):escape(message))+'<\/div>':'')+","  (message?'<div class=\"wcMessage\" role=\"status\">'+(discovery?SarethArt.entry(discovery.id,discovery.key,discovery.name,message.slice(discovery.name.length+3)):escape(message))+'<\/div>':'')+"],
+ [17192,"  [restList,supplies,fittings,fieldPanel][tab](c)+'<\/div>'","  (tr&&(tab===0||tab===3)?vigilPanel(c):'')+\n  (tr&&(tab===0||tab===3)?hunterIntelMarkup(true):'')+\n  [restList,supplies,fittings,fieldPanel][tab](c)+'<\/div>'"],
+ [17210,"  let log","  discovery=null\n  let log"],
+ [17221,"  }else if(tab===3&&trip?.camped&&key.startsWith('field-')){","  }else if((tab===0||tab===3)&&trip?.camped&&key==='intel'){\n   log=buyHunterIntel()\n   if(!log)return\n  }else if((tab===0||tab===3)&&trip?.camped&&key==='flask'){\n   log=Orath.drinkInCamp()\n   if(!log)return\n  }else if(trip?.camped&&(tab===3&&key.startsWith('field-')||tab===0&&key==='field-blood')){"],
+ [17239,"  if(tab===3)scroll.querySelector('.wcMessage')?.scrollIntoView({block:'nearest'})","  if(discovery||key==='flask'||key==='intel')scroll.querySelector('.wcMessage')?.scrollIntoView({block:'nearest'})"]
+]
+</script>
+<script id="build">
+function applyBloodhunt(input,patches){
+ const lines=input.split('\n')
+ let shift=0
+ for(const [number,before,after] of patches){
+  const length=before.split('\n').length
+  let i=number-1+shift
+  const match=j=>j>=0&&lines.slice(j,j+length).join('\n').includes(before)
+  if(!match(i)){
+   const hits=[]
+   for(let j=i-30;j<=i+30;j++)if(match(j))hits.push(j)
+   if(hits.length!==1)throw Error('Game revision mismatch at line '+number)
+   i=hits[0]
+   shift=i-number+1
+  }
+  const block=lines.slice(i,i+length).join('\n')
+  if(block.indexOf(before)!==block.lastIndexOf(before))throw Error('Ambiguous edit at line '+number)
+  lines[i]=block.replace(before,()=>after)
+  for(let j=1;j<length;j++)lines[i+j]=null
+ }
+ return lines.filter(line=>line!==null).join('\n')
+}
+</script>
+<script>
+(()=>{
+'use strict'
+const $=id=>document.getElementById(id)
+const patches=JSON.parse($('edits').textContent)
+const raw='https://raw.githubusercontent.com/kingdomofnewzimia-spec/SarethStrait1216B/c3b0d959679ec00fc2a2c66658443bc5399a762f/index.html'
+const expected='5181cadbeac8797e01716f99676af86b644e6c8d66778bf4eb0b8712cdaa0ec8'
+const blobId='a43970404cbdbd3d25d04c836226f48adc672277'
+let game='',url='',request=0
+const remote=new AbortController()
+async function digest(algorithm,bytes){
+ const hash=await crypto.subtle.digest(algorithm,bytes)
+ return Array.from(new Uint8Array(hash),x=>x.toString(16).padStart(2,'0')).join('')
+}
+async function original(bytes){
+ if(!window.crypto?.subtle)throw Error('Open this file directly in a current browser to verify the game.')
+ if(await digest('SHA-256',bytes)===expected)return new TextDecoder().decode(bytes)
+ const source=new TextDecoder('utf-8',{ignoreBOM:true}).decode(bytes).replace(/\r\n/g,'\n')
+ const data=new TextEncoder().encode(source)
+ const blob=new Blob(['blob '+data.byteLength+'\0',data])
+ if(await digest('SHA-1',await blob.arrayBuffer())!==blobId)throw Error('This is a different edition. Choose index.html from the preview folder.')
+ return source
+}
+async function loadGame(file){
+ const id=++request
+ if(file)remote.abort()
+ if(url)URL.revokeObjectURL(url)
+ $('actions').hidden=true
+ $('progress').hidden=false
+ $('status').textContent=file?'Opening local game…':'Loading the game from GitHub · 52 MB'
+ try{
+  let input=file
+  if(!file){
+   input=await fetch(raw,{signal:remote.signal,credentials:'omit',referrerPolicy:'no-referrer'})
+   if(!input.ok)throw Error('Download unavailable.')
+  }
+  const bytes=await input.arrayBuffer()
+  if(request!==id)return
+  $('status').textContent='Checking game edition…'
+  const source=await original(bytes)
+  if(request!==id)return
+  game=applyBloodhunt(source,patches)
+  url=URL.createObjectURL(new Blob([game],{type:'text/html;charset=utf-8'}))
+  $('download').href=url
+  $('status').textContent='Ready to play. Download a copy to keep playing offline.'
+  $('actions').hidden=false
+  $('local').open=false
+ }catch(error){
+  if(request!==id)return
+  $('status').textContent=file?error.message:'Choose the included index.html to load the game locally.'
+  $('local').open=true
+ }finally{if(request===id)$('progress').hidden=true}
+}
+$('file').onchange=e=>{const file=e.target.files[0];if(file)loadGame(file)}
+$('play').onclick=()=>{
+ if(!game)return
+ URL.revokeObjectURL(url)
+ document.open()
+ document.write(game)
+ document.close()
+}
+loadGame()
+})()
+</script>
+</html>
