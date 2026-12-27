@@ -978,6 +978,7 @@ if(typeof saved.movingSun!=='boolean'){
 }
 if(![45,135,180,225,305].includes(saved.lighting))delete saved.lighting;
 if(saved.weather===false&&saved.realClouds===undefined)saved.realClouds=false;if(!saved.cityLabelEdition){saved.labels=true;saved.cityLabelEdition=1;localStorage.setItem('moroviaChartPreferences',JSON.stringify(saved));}Object.assign(chartPrefs,saved);}catch{}
+chartPrefs.cloudOpacity=Number.isFinite(chartPrefs.cloudOpacity)?Math.min(250,Math.max(0,chartPrefs.cloudOpacity)):chartDefaults.cloudOpacity;
 
 
 // Height-derived washes stay in atlas coordinates, below roads, weather and lettering.
@@ -1125,7 +1126,7 @@ const terrainLight=(()=>{
     if(!ready){prepare();return}
     const k=light.moving?(light.azimuth-135)/22.5:angles.indexOf(light.azimuth);
     const first=Math.floor(k),f=k-first;
-    const opacity=(chartPrefs.lightingStrength===1?.57:1)*(1-.56*light.night)*(1-.37*cloud);
+    const opacity=(chartPrefs.satellite?.79:1)*(chartPrefs.lightingStrength===1?.57:1)*(1-.56*light.night)*(1-.37*cloud);
     c.save();c.imageSmoothingQuality='low';
     function show(angle,amount){
       if(amount<.001)return;
@@ -1138,32 +1139,107 @@ const terrainLight=(()=>{
   }
   return {prepare,paint,reset,ready:()=>ready};
 })();
-// The satellite display uses a separate palette. Keep the source for water tests.
+// Colour the satellite plate once in map space. The original imagery and
+// elevations still drive navigation, shore tests and the illustrated chart.
 let satelliteDisplay=null;
 function satelliteColors(source){
- const out=new Uint8ClampedArray(source.length);
- const ramp=(lo,hi,v)=>{
-  const f=Math.max(0,Math.min(1,(v-lo)/(hi-lo)));
-  return f*f*(3-2*f)
- };
- for(let y=0;y<MAP_H;y++){
-  const southern=ramp(.45,.92,y/MAP_H)
-  for(let x=0;x<MAP_W;x++){
-   const i=y*MAP_W+x,j=i*4,h=heightData[i]
-   const red=source[j],green=source[j+1],blue=source[j+2];
-   const light=.24*red+.63*green+.13*blue
-   // Lichen, grass and forest shift towards leaf greens at low latitudes.
-   // Avoid blue channels, exposed stone, snow and the ochre of dry ridges.
-   const plant=ramp(1,19,green-blue)*ramp(-30,1,green-red)*
-    ramp(12,58,light)*(1-ramp(148,222,light))
-   const low=1-ramp(30,148,h)
-   const leaf=southern*plant*(.42+.58*low)
-   const chroma=1.10+.035*southern
-   const base=light*1.018
-   out[j]=base+chroma*(red-light)-leaf*(9+.115*red)
-   out[j+1]=base+chroma*(green-light)+leaf*(6+.049*green)
-   out[j+2]=base+chroma*(blue-light)+leaf*(2+.022*green)
+ const w=MAP_W,h=MAP_H,n=w*h,out=new Uint8ClampedArray(n*4)
+ const {min,max,abs}=Math
+ const ramp=(lo,hi,x)=>{
+  const u=min(1,max(0,(x-lo)/(hi-lo)))
+  return u*u*(3-2*u)
+ }
+ // A two-pass shoreline distance gives coves and shoals a continuous depth
+ // gradient, including the sheltered sides of islands and mountain lakes.
+ const depth=new Float32Array(n),luma=new Float32Array(n)
+ for(let i=0;i<n;i++){
+  const j=i*4,r=source[j],g=source[j+1],b=source[j+2]
+  luma[i]=r*.235+g*.64+b*.125
+  if(g-r>13&&b-r>18&&g-b<14&&r<89)depth[i]=96
+ }
+ for(const step of [1,-1]){
+  const start=step>0?0:n-1,dy=step*w
+  for(let i=start;i>=0&&i<n;i+=step){
+   if(!depth[i])continue
+   const x=i%w,prev=i-dy
+   let d=depth[i]
+   if(x-step>=0&&x-step<w)d=min(d,1+depth[i-step])
+   if(prev>=0&&prev<n){
+    d=min(d,1+depth[prev])
+    if(x)d=min(d,1.414+depth[prev-1])
+    if(x<w-1)d=min(d,1.414+depth[prev+1])
+   }
+   depth[i]=d
+  }
+ }
+ // Local contrast over broad slopes and fine features. Roll off the
+ // enhancement at very bright boundaries to keep snow and surf clean.
+ const tmp=new Float32Array(n)
+ function average(radius,field=luma){
+  const a=new Float32Array(n),f=1/(2*radius+1)
+  for(let y=0;y<h;y++){
+   const row=y*w
+   let sum=0
+   for(let x=-radius;x<=radius;x++)sum+=field[row+max(0,x)]
+   for(let x=0;x<w;x++){
+    tmp[row+x]=sum*f
+    sum+=field[row+min(w-1,x+radius+1)]-field[row+max(0,x-radius)]
+   }
+  }
+  const sums=new Float32Array(w)
+  for(let y=-radius;y<=radius;y++)for(let x=0;x<w;x++)sums[x]+=tmp[max(0,y)*w+x]
+  for(let y=0;y<h;y++){
+   const top=max(0,y-radius)*w,bottom=min(h-1,y+radius+1)*w
+   for(let x=0;x<w;x++){
+    a[y*w+x]=sums[x]*f
+    sums[x]+=tmp[bottom+x]-tmp[top+x]
+   }
+  }
+  return a
+ }
+ // Trees also contain cool shadows. Give a pixel the shelf tint only if
+ // the surrounding area contains a sustained body of blue water.
+ // The elevation mask may be several pixels out at the waterline. Check
+ // for open water in the neighbourhood, not at the individual shoreline pixel.
+ const open=new Uint8Array(n)
+ for(let i=0;i<n;i++)if(depth[i]&&heightData[i]<10)open[i]=min(4,depth[i])
+ const vicinity=average(7,open)
+ const near=average(2),local=average(12)
+ for(let y=0;y<h;y++){
+  const south=ramp(.38,.88,y/h)
+  for(let x=0;x<w;x++){
+   const i=y*w+x,j=i*4,r=source[j],g=source[j+1],b=source[j+2],v=luma[i]
+   const z=heightData[i],d=depth[i]
    out[j+3]=source[j+3]
+   const fine=v-near[i],broad=near[i]-local[i]
+   const clarity=.24*fine/(1+.035*abs(fine))+.45*broad/(1+.029*abs(broad))
+   const mid=ramp(6,76,v)*(1-ramp(128,240,v))
+   const lift=4+mid*17-4*ramp(181,246,v)
+   const base=v+lift+clarity*1.1
+   const low=1-ramp(36,157,z)
+   const leaf=ramp(-5,15,g-b)*ramp(-29,3,g-r)*(.32+.68*low)*
+    (1-ramp(144,210,v))*(.65+.56*south)
+   const fir=ramp(-5,17,g-r)*(1-ramp(72,142,v))
+   const ochre=ramp(4,26,r-g)*ramp(-2,18,g-b)*mid
+   const ice=ramp(95,190,v)*ramp(70,162,z)
+   // Inland water often carries glacial flour or fine river sediment.
+   const river=ramp(1,11,b-r)*ramp(-8,3,b-g)*(1-ramp(130,190,v))*(1-ramp(4,32,z))
+   const chroma=1.12+.14*mid
+   let red=base+(r-v)*chroma-16*leaf-4*fir+5*ochre-9*ice-32*river
+   let green=base+(g-v)*chroma+10*leaf+6*fir+3*ochre+5*ice+5*river
+   let blue=base+(b-v)*chroma+leaf+3*fir-4*ochre+15*ice+16*river
+   const confidence=ramp(.08,.85,vicinity[i])*ramp(5,21,g-r)*ramp(8,27,b-r)
+   if(confidence>0){
+    const shelf=1/(1+.092*d+.003*d*d)
+    const silt=(near[i]-v)*.09
+    const shoal=min(1,shelf+.009*max(0,g-43))
+    red+=confidence*(4+.83*r+7*shoal+silt-red)
+    green+=confidence*(g*.99+18+42*shoal+silt-green)
+    blue+=confidence*(b*1.03+36+31*shoal+silt-blue)
+   }
+   out[j]=red
+   out[j+1]=green
+   out[j+2]=blue
   }
  }
  return out
@@ -1280,7 +1356,7 @@ function updateSunControls(){
 }
 const groups=[
     ['Terrain',[['topo','Contour lines'],['watercolor','Watercolor atlas'],['weather','Rain, snow, dust and mist'],['groundMist','Valley mist and rain bands'],['waterMotion','Water shimmer and ripples']]],
-    ['Clouds',[['realClouds','Realistic clouds'],['lowClouds','Low drifting clouds'],['cirrus','High cirrus'],['clearNames','Keep city names clear']]],
+    ['Clouds',[['realClouds','Realistic clouds'],['lowClouds','Low drifting clouds'],['cirrus','High cirrus'],['clearNames','Keep city names and routes clear']]],
     ['Living world',[['settlements','Satellite city lights'],['hinterland','Rural lights at dusk and night'],['tradePins','Local services and collectibles'],['life','Ambient animation'],['sunCycle','Day and night']]],
     ['Transport',[['highways','Cart roads'],['railroads','Railways'],['ferries','Ferry lanes'],['skyLines','Skybridge routes']]],
     ['Place names',[['labels','Cities'],['regionLabels','Geographic regions']]]
@@ -1294,7 +1370,7 @@ const line=document.createElement('label'),input=document.createElement('input')
 }
 const clouds=fields.querySelector('[data-chart="realClouds"]').closest('fieldset');
 const opacity=document.createElement('div');
-  opacity.innerHTML='<label for="cloudAmount">Cloud opacity <output id="cloudPercent" for="cloudAmount"></output></label><input id="cloudAmount" data-chart="cloudOpacity" type="range" min="0" max="100" step="1"><p>Low clouds drift beneath the main weather front. High cirrus moves ahead of it. Thick clouds can hide roads and towns. Your merchant and destination marker stay visible. Cloud settings do not change travel risk.</p>';
+  opacity.innerHTML='<label for="cloudAmount">Cloud thickness <output id="cloudPercent" for="cloudAmount"></output></label><input id="cloudAmount" data-chart="cloudOpacity" type="range" min="0" max="250" step="1"><p>Above 100%, cloud banks grow deeper and fill gaps between the wisps. At 250%, expect heavy overcast. Your merchant and destination remain visible. Travel risk stays the same.</p>';
   clouds.children[1].after(opacity);
 const slider=opacity.querySelector('input'),percent=opacity.querySelector('output');
 function updateCloudControls(){
@@ -1305,7 +1381,7 @@ function updateCloudControls(){
     fields.querySelector('[data-chart="groundMist"]').disabled=!chartPrefs.weather||!chartPrefs.detail;
     fields.querySelector('[data-chart="lowClouds"]').disabled=!chartPrefs.realClouds||!chartPrefs.detail;
     fields.querySelector('[data-chart="cirrus"]').disabled=!chartPrefs.realClouds||!chartPrefs.detail;
-    fields.querySelector('[data-chart="clearNames"]').disabled=!chartPrefs.realClouds||!chartPrefs.labels;
+    fields.querySelector('[data-chart="clearNames"]').disabled=!chartPrefs.realClouds;
 }
   slider.oninput=()=>{chartPrefs.cloudOpacity=Number(slider.value);updateCloudControls();};
 const camera=document.createElement('fieldset');
@@ -3308,7 +3384,7 @@ const placed=[];
 const target=chartDestination()?.name,scale=center.view.scale;
 const towns=CITIES.map(c=>({c,p:projectPoint(c,center,g)}));
 const compact=scale/dpr<.74;
-const size=compact?12:14;
+const size=compact?13:15;
  ctx.save();ctx.font='bold '+Math.round(size*dpr)+'px Georgia';ctx.textBaseline='middle';ctx.textAlign='left';
 if(!labelsOnly){
 for(const {c,p} of towns){if(p.x<-16*scale||p.y<-16*scale||p.x>canvas.width+16*scale||p.y>canvas.height+16*scale)continue;
@@ -3513,7 +3589,7 @@ return [0,12,24].map(h=>(h?'In '+h+'h':'Now')+' · '+skyReport(c,h).name).join('
 
 const cloudDeck=(()=>{
 const N=768,patterns=new WeakMap();
-let ready=false,building=false,readyAt=0,low,shade,high,scud,tinted,tone,sunlit;
+let ready=false,building=false,readyAt=0,low,shade,high,scud,tinted,tone,sunlit,bank;
 function surface(n){const el=document.createElement('canvas');el.width=el.height=n;return el}
 function build(){
 if(!ready&&!building){building=true;setTimeout(prepare,0)}
@@ -3543,7 +3619,11 @@ const heights=new Float32Array(N*N),wet=new Float32Array(N*N);
 const data=low.getContext('2d').createImageData(N,N),shadow=shade.getContext('2d').createImageData(N,N),veil=high.getContext('2d').createImageData(256,256);
 const broken=scud.getContext("2d").createImageData(384,384);
 
-const billows=new Float32Array(N*N);
+// A second layer fills the flanks of the same weather systems. Keep the
+// original transmittance intact through 100%, including existing saves.
+bank=surface(N);
+const base=bank.getContext('2d').createImageData(N,N);
+const lower=new Float32Array(N*N),billows=new Float32Array(N*N);
 for(let j=0;j<460;j++){
 const x=N*random(),y=N*random(),p=pressureBand(x,y);
 if(p<.37||random()>p+.05)continue;
@@ -3614,6 +3694,7 @@ const wy=y+6*(noise(3,y,x)-.5)+2.4*(noise(5,y,x)-.5);
 const dome=warp(billows,wx,wy);
 const curls=.39*(noise(3,xx,yy)-.5)+.24*(noise(4,yy,xx)-.5)+.12*(noise(5,xx,yy)-.5)+.055*(noise(6,yy,xx)-.5);
       heights[j]=Math.max(0,(p-.53)*.76+detail*.55+dome*(1.06+curls)+.032);
+lower[j]=Math.max(0,.23+(p-.48)*.92+detail*.65+curls*.42+.23*dome);
 if(x<384&&y<384){
 const u=x*2,l=y*2,k=4*(y*384+x);
 const a=u+29*noise(1,l,u),b=l+44*noise(0,u,l);
@@ -3630,7 +3711,14 @@ const vx=x*3,vy=y*3+noise(1,x*3,y*3)*24,k=4*(y*256+x);
 }
 }else{
 const h=heights[j]*.32+soft[j]*.51+mist[j]*.17;
-if(h<.001)continue;
+const vapor=.56*lower[j]+.32*mist[j]+.12*h;
+if(h<.001&&vapor<.001)continue;
+const slope=sample(lower,x+3,y+4)-sample(lower,x-3,y-4);
+const body=clip(.47+.75*slope+.42*(h-mist[j])-.28*wet[j]+.32*vapor);
+base.data[i]=107+151*body;
+base.data[i+1]=126+128*body;
+base.data[i+2]=147+109*body;
+base.data[i+3]=255*(1-Math.exp(-5.4*vapor));
 const near=sample(soft,x-2,y-1),back=sample(soft,x+2,y+1);
 const up=sample(soft,x-7,y-5),down=sample(soft,x+7,y+5);
 const shadeDepth=Math.max(0,up-h-.09,sample(mist,x-14,y-10)-h-.22);
@@ -3648,7 +3736,7 @@ shadow.data[i+3]=155*(1-Math.exp(-1.38*mist[j]))
 }
 }
 if(row<N*6){setTimeout(chunk,0);return}
-for(const [pic,img] of [[low,data],[shade,shadow],[high,veil],[scud,broken],[west,warm[0]],[east,warm[1]]])pic.getContext('2d').putImageData(img,0,0);
+for(const [pic,img] of [[bank,base],[low,data],[shade,shadow],[high,veil],[scud,broken],[west,warm[0]],[east,warm[1]]])pic.getContext('2d').putImageData(img,0,0);
 // Filter the wisps with a repeating gutter, so the edges also sample their neighbours.
 for(const pic of [scud,high]){
  const w=pic.width,tmp=surface(w+12),g=tmp.getContext('2d');
@@ -3664,7 +3752,8 @@ function render(v,phase,shadowOnly=false){
 if(!chartPrefs.realClouds||!chartPrefs.cloudOpacity)return;
 if(!ready){build();return}
 const opacity=Math.min(1,Math.max(0,(performance.now()-readyAt)/1700));
-const strength=chartPrefs.cloudOpacity/100*opacity*opacity*(3-2*opacity),level=chartPrefs.detail,drift=skyFlow();
+const strength=Math.min(1,chartPrefs.cloudOpacity/100)*opacity*opacity*(3-2*opacity);
+const level=chartPrefs.detail,drift=skyFlow(),extra=Math.max(0,(chartPrefs.cloudOpacity-100)/150);
 const {night,twilight,sunX,sunY}=frameLight;
 function tile(pic,dx,dy,span,alpha){
  const scale=v.scale*span/pic.width;
@@ -3681,7 +3770,7 @@ function tile(pic,dx,dy,span,alpha){
 ctx.save();ctx.imageSmoothingEnabled=true;ctx.imageSmoothingQuality='medium';
 const x=drift.x+2*Math.sin(phase*.24),y=drift.y+1.5*Math.sin(phase*.17);
 if(shadowOnly){
-if(level)tile(shade,x-sunX*(12+twilight*11),y-sunY*(12+twilight*11),N,(.61+twilight*.1)*(1-night*.92));
+if(level)tile(shade,x-sunX*(12+twilight*11),y-sunY*(12+twilight*11),N,(.61+twilight*.1+extra*.25)*(1-night*.92));
    ctx.restore();return
 }
 if(level&&chartPrefs.lowClouds){
@@ -3689,16 +3778,21 @@ if(level&&chartPrefs.lowClouds){
    tile(scud,drift.x*.5+phase*.46,drift.y*.5+phase*.19,384,(level===2?.68:.46)*(1-night*.64))
 }
 
-const blue=Math.round(night*32),amber=Math.round(twilight*32),side=sunX>0?1:0;
-const key=blue*100+amber*(side?1:-1);
-if(level&&(blue||amber)&&tone!==key){
- const b=tinted.getContext('2d');b.save();b.clearRect(0,0,N,N);b.drawImage(low,0,0);
+const blue=level?Math.round(night*32):0,amber=level?Math.round(twilight*32):0,side=sunX>0?1:0;
+const key=(blue*100+amber*(side?1:-1))*256+chartPrefs.cloudOpacity;
+if((extra||blue||amber)&&tone!==key){
+ const b=tinted.getContext('2d');b.save();b.clearRect(0,0,N,N);
+ if(extra){
+  b.globalAlpha=extra;b.drawImage(bank,0,0);
+  b.globalAlpha=.72*extra;b.drawImage(low,0,0);
+ }
+ b.globalAlpha=1;b.drawImage(low,0,0);
  b.globalCompositeOperation='source-atop';
  if(amber){b.globalAlpha=amber*.027;b.drawImage(sunlit[side],0,0)}
  if(blue){b.globalAlpha=blue*.016;b.fillStyle='#213959';b.fillRect(0,0,N,N)}
  b.restore();patterns.delete(tinted);tone=key
 }
-  tile(level&&(blue||amber)?tinted:low,x,y,N,1-night*.25);
+  tile(extra||blue||amber?tinted:low,x,y,N,1-night*.25);
 if(level&&chartPrefs.cirrus)tile(high,drift.x*2+phase*1.3,drift.y*2+phase*.26,384,(level===2?.44:.29)*(1-.65*night));
   ctx.restore()
 }
@@ -4138,6 +4232,11 @@ const {left,top,scale}=center.view;
   const projectedPlayer=projectPoint(pp,center,g);
   const beneath=!film&&!chartPrefs.clearNames?drawCities(center,g,true):null;
   cloudDeck.render(center.view,chartWeatherLayer.phase);
+  if(!film&&chartPrefs.realClouds&&chartPrefs.clearNames&&chartPrefs.cloudOpacity>85){
+   // Reuse the route sheet to preserve line contrast through thick banks.
+   ctx.save();ctx.globalAlpha=.4*Math.min(1,(chartPrefs.cloudOpacity-85)/115);
+   blitRoutes(center);ctx.restore();
+  }
   world?.sky();
   if(!world?.travel(projectedPlayer))drawPlayer(center,g,pp)
   if(!film){
@@ -9874,7 +9973,7 @@ function moon(){return ['New moon','Waxing crescent','First quarter','Waxing gib
 function atmosphere(v){
 if(!miniature.quality()||!chartPrefs.sunCycle)return;
 const {left,top,scale}=v,t=raceTime(),season=t/24/183*Math.PI*2;
- ctx.save();ctx.fillStyle=Math.cos(season)>0?'#ffbc46':'#89c9ef';ctx.globalAlpha=.052*Math.abs(Math.cos(season));ctx.fillRect(left,top,MAP_W*scale,MAP_H*scale);
+ ctx.save();ctx.fillStyle=Math.cos(season)>0?'#ffbc46':'#89c9ef';ctx.globalAlpha=(chartPrefs.satellite?.018:.052)*Math.abs(Math.cos(season));ctx.fillRect(left,top,MAP_W*scale,MAP_H*scale);
 if(miniature.quality()===2&&chartPrefs.weather){
 const winter=Math.max(0,-Math.cos(season));
 for(const c of CITIES){
@@ -14244,7 +14343,7 @@ function ground(v){
 function baseTerrain(){a.drawImage(terrainLayer,X,Y,MAP_W*S,MAP_H*S)}
 const size=112
 let channel=null,channelBands=null
-function terrainSampler(width,height,atlas,side,heightMap,topo,wash){
+function terrainSampler(width,height,atlas,side,heightMap,topo,wash,photo=false){
  const {min,max,floor,abs}=Math
  // Learn small strokes from the atlas itself. At quarter scale, classify each
  // patch by the direction of its gradient and the curvature of its ridges.
@@ -14279,7 +14378,7 @@ function terrainSampler(width,height,atlas,side,heightMap,topo,wash){
    groups.get(key).push(i)
   }
  }
- index()
+ if(!photo)index()
  // Sine-squared weights crossfade overlapping strokes. World coordinates
  // keep the same texture when a tile is reloaded or a neighbouring tile pans in.
  const patch=new Float32Array(((side+2)*4)**2)
@@ -14309,6 +14408,46 @@ function terrainSampler(width,height,atlas,side,heightMap,topo,wash){
    taps.push([base-1,-.5*u*v*v,1-u*u*(2.5-1.5*u),1-v*v*(2.5-1.5*v),-.5*v*u*u])
   }
   return taps
+ }
+ // Generate fine relief at four samples per map unit in the terrain worker.
+ // The same coordinates feed both zoom levels and every tile's gutter.
+ const micro=photo?new Float32Array(512*512):null
+ if(photo){
+  let state=175061
+  function random(){
+   state=(Math.imul(state,1664525)+1013904223)>>>0
+   return state/4294967296
+  }
+  const field=new Float32Array(micro.length)
+  // Uneven overlapping crowns break up the soft clumps on the base plate.
+  for(let i=0;i<54000;i++){
+   const u=random()*512,v=random()*512,radius=1+random()*3.2
+   const peak=.6+random()*.6
+   for(let y=floor(v-radius);y<=v+radius;y++){
+    for(let x=floor(u-radius);x<=u+radius;x++){
+     const j=(y&511)*512+(x&511)
+     const z=peak*(1-((x-u)**2+(y-v)**2)/(radius*radius))
+     field[j]=max(field[j],z)
+    }
+   }
+  }
+  for(let y=0;y<512;y++)for(let x=0;x<512;x++){
+   const i=y*512+x
+   const upper=field[((y-1)&511)*512+((x-1)&511)]
+   const lower=field[((y+1)&511)*512+((x+1)&511)]
+   micro[i]=(upper-lower)*.93+(field[i]-.56)*.7+(random()-.5)*.72
+  }
+ }
+ function photoRelief(x,y,d,h,edge,slope,cut,strength,green,blue){
+  const bank=min(1,max(0,(35-blue)/24))
+  const cover=min(1,max(0,(green+17)/29))*bank*min(1,max(0,(198-h)/68))
+  const grain=micro[((y&511)<<9)+(x&511)]
+  const twig=micro[((((y>>1)+23)&511)<<9)+(((x>>1)+84)&511)]
+  const fleck=(grain+twig*.51)*(d===4?1:.52)
+  // Accentuate ridge crests while limiting overshoot on steep rock faces.
+  const crest=(1.53*edge)/(1+.046*abs(edge))+.72*slope*cut/(1+.011*slope)
+  const face=crest*(.92+.24*grain)
+  return face+fleck*((11+13*cover+8*strength)*bank+1.3)
  }
  const kernels={2:kernel(2),4:kernel(4)}
  const pitch=(side+4)*4
@@ -14340,7 +14479,7 @@ function terrainSampler(width,height,atlas,side,heightMap,topo,wash){
   // Enhance the narrow ridges in luminance only, rolling off at strong
   // transitions such as white surf and snow. Leave calm water smooth.
   const u=d*4,v=d*stride,step=4/d,dx=u/2,dy=v/2,rowSize=(side+2)*4
-  strokes(ox+1,oy+1)
+  if(!photo)strokes(ox+1,oy+1)
   for(let y=d,p=0;y<N-d;y++){
    const line=(y-d)*step*rowSize
    for(let x=d,k=(y*N+d)*4;x<N-d;x++,k+=4,p+=4){
@@ -14358,7 +14497,8 @@ function terrainSampler(width,height,atlas,side,heightMap,topo,wash){
     const curve=(gx*gx*(2*h-left-right)+gy*gy*(2*h-up-down)-gx*gy*mixed)/(norm+32)
     const slope=Math.sqrt(norm)
     const cut=curve/(abs(curve)+2+norm*.00028)
-    const relief=edge*.95/(1+abs(edge)*.039)+slope*.345*cut+brush*(.045+.55*land+.95*strength)
+    const relief=photo?photoRelief((ox*d+x)*step,(oy*d+y)*step,d,h,edge,slope,cut,strength,g-r,b-r):
+     edge*.95/(1+abs(edge)*.039)+slope*.345*cut+brush*(.045+.55*land+.95*strength)
     const tone=relief*min(1,max(0,h*.028),max(0,(255-h)*.033))
     // Distance to the nearest contour, in display samples. This keeps
     // isolines fine and continuous on steep slopes and shallow banks.
@@ -14412,7 +14552,7 @@ const terrain=(()=>{
  const tiles=new Map(),budget=44*1024*1024
  function inputs(){
   const {topo,watercolor}=chartFinish()
-  return [MAP_W,MAP_H,defaultAtlas,size,heightData,topo,watercolor]
+  return [MAP_W,MAP_H,defaultAtlas,size,heightData,topo,watercolor,!!chartPrefs.satellite]
  }
  let key='',worker=null,local=null,active=[],waiting=[],bytes=0
  function reset(){
@@ -15050,7 +15190,7 @@ function weatherFront(){
  const clearing=limit(wet-rain)*.76
  const veil=limit(haze*.55+clearing*.35+dawn*.54)
  const front=limit(rough+.12*weather.fog*chartPrefs.storm/100)
- const clouds=chartPrefs.realClouds?chartPrefs.cloudOpacity/100:0
+ const clouds=chartPrefs.realClouds?min(1,chartPrefs.cloudOpacity/100):0
  if(front>.002){
   const frost=snow/max(.12,rain+snow),sand=dust/max(.12,rain+snow+dust)
   const mixSky=(dark,cold,warm)=>rgb(tint(tint(dark,cold,frost),warm,sand))
