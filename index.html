@@ -15292,6 +15292,8 @@ function mount(){
  function control(k,label,slider=false,host=f){
   const l=document.createElement('label'),input=document.createElement('input'),text=document.createElement('span')
   input.id='world-'+k;input.type=slider?'range':'checkbox'
+  // Restore optional icons from the player's saved settings, even after a browser reload.
+  if(host.id==='voyageLayers')input.autocomplete='off'
   text.textContent=label
   if(slider){input.min=0;input.max=100;input.value=pref[k];l.append(text,input);l.className='vRange'}
   else{input.checked=pref[k];l.append(input,text)}
@@ -15314,7 +15316,7 @@ function mount(){
  control('flashes','Lightning and timed thunder')
  const layers=document.createElement('details')
  layers.id='voyageLayers'
- layers.innerHTML='<summary>Optional map illustrations</summary><p>Choose what appears on the chart and in Cinematic Journey.</p>'
+ layers.innerHTML='<summary>Optional map illustrations</summary><p>These icons are off by default. Your choices apply to the chart and Cinematic Journey.</p>'
  control('scenery','Farms, villages and scenery',false,layers)
  control('wildlife','Birds',false,layers)
  f.append(layers)
