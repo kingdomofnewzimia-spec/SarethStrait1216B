@@ -1138,11 +1138,42 @@ const terrainLight=(()=>{
   }
   return {prepare,paint,reset,ready:()=>ready};
 })();
+// The satellite display uses a separate palette. Keep the source for water tests.
+let satelliteDisplay=null;
+function satelliteColors(source){
+ const out=new Uint8ClampedArray(source.length);
+ const ramp=(lo,hi,v)=>{
+  const f=Math.max(0,Math.min(1,(v-lo)/(hi-lo)));
+  return f*f*(3-2*f)
+ };
+ for(let y=0;y<MAP_H;y++){
+  const southern=ramp(.45,.92,y/MAP_H)
+  for(let x=0;x<MAP_W;x++){
+   const i=y*MAP_W+x,j=i*4,h=heightData[i]
+   const red=source[j],green=source[j+1],blue=source[j+2];
+   const light=.24*red+.63*green+.13*blue
+   // Lichen, grass and forest shift towards leaf greens at low latitudes.
+   // Avoid blue channels, exposed stone, snow and the ochre of dry ridges.
+   const plant=ramp(1,19,green-blue)*ramp(-30,1,green-red)*
+    ramp(12,58,light)*(1-ramp(148,222,light))
+   const low=1-ramp(30,148,h)
+   const leaf=southern*plant*(.42+.58*low)
+   const chroma=1.10+.035*southern
+   const base=light*1.018
+   out[j]=base+chroma*(red-light)-leaf*(9+.115*red)
+   out[j+1]=base+chroma*(green-light)+leaf*(6+.049*green)
+   out[j+2]=base+chroma*(blue-light)+leaf*(2+.022*green)
+   out[j+3]=source[j+3]
+  }
+ }
+ return out
+}
 async function composeChart(){
 if(!mapLoaded)return;
 const {topo,watercolor}=chartFinish();
-const nextAtlas=chartPrefs.satellite&&satelliteAtlas ? satelliteAtlas : flatData;
-const key=[nextAtlas===satelliteAtlas?'satellite':'illustrated',topo,watercolor].join('|');
+const usePhoto=chartPrefs.satellite&&satelliteAtlas;
+const nextAtlas=usePhoto?(satelliteDisplay??=satelliteColors(satelliteAtlas)):flatData;
+const key=[usePhoto?'satellite':'illustrated',topo,watercolor].join('|');
 if(chartKey===key)return;
 if(defaultAtlas!==nextAtlas){
   defaultAtlas=nextAtlas;
@@ -3481,8 +3512,8 @@ return [0,12,24].map(h=>(h?'In '+h+'h':'Now')+' · '+skyReport(c,h).name).join('
 }
 
 const cloudDeck=(()=>{
-const N=768;
-let ready=false,building=false,readyAt=0,low,shade,high,scud,tinted,tone;
+const N=768,patterns=new WeakMap();
+let ready=false,building=false,readyAt=0,low,shade,high,scud,tinted,tone,sunlit;
 function surface(n){const el=document.createElement('canvas');el.width=el.height=n;return el}
 function build(){
 if(!ready&&!building){building=true;setTimeout(prepare,0)}
@@ -3528,11 +3559,49 @@ const index=(b+N)%N*N+(l+N)%N;
 }
 }
 }
+// Diffuse the vapour field across wrapped borders before lighting it. The
+// shallow pass keeps billows crisp. The broad pass gives shadows a penumbra.
+const soft=new Float32Array(N*N),mist=new Float32Array(N*N),line=new Float32Array(N*N);
+function smoothRow(source,out,y,r){
+ const j=y*N,k=1/(r*2+1);
+ let sum=0;
+ for(let x=-r;x<=r;x++)sum+=source[j+(x+N)%N];
+ for(let x=0;x<N;x++){
+  out[j+x]=sum*k;
+  sum+=source[j+(x+r+1)%N]-source[j+(x-r+N)%N];
+ }
+}
+function smoothColumn(source,out,y,r){
+ const j=y*N,k=1/(r*2+1);
+ for(let x=0;x<N;x++){
+  let sum=0;
+  for(let a=-r;a<=r;a++)sum+=source[((y+a+N)%N)*N+x];
+  out[j+x]=sum*k
+ }
+}
+const west=surface(N),east=surface(N);
+const warm=[west,east].map(c=>c.getContext('2d').createImageData(N,N));
+function rim(j,x,y,h,side,out){
+ const facing=sample(soft,x+side*3,y+3),behind=sample(soft,x-side*3,y-3)
+ const crest=sample(mist,x+side*10,y+10)
+ const facingLight=clip(.48+(behind-facing)*1.36+(h-crest)*.76)
+ const scatter=clip((1-h*.83)*.24+facingLight*.68+.18*clip(h*4))
+ const k=j*4
+ out[k]=95+170*scatter
+ out[k+1]=112+103*scatter
+ out[k+2]=147+36*scatter
+ out[k+3]=255
+}
+sunlit=[west,east];
 let row=0;
 function chunk(){
-const limit=Math.min(row+28,2*N);
+const limit=Math.min(row+(row>=N&&row<5*N?96:24),6*N);
 for(;row<limit;row++){
 const y=row%N;
+if(row>=N&&row<2*N){smoothRow(heights,line,y,1);continue}
+if(row>=2*N&&row<3*N){smoothColumn(line,soft,y,1);continue}
+if(row>=3*N&&row<4*N){smoothRow(soft,line,y,4);continue}
+if(row>=4*N&&row<5*N){smoothColumn(line,mist,y,4);continue}
 for(let x=0;x<N;x++){
 const j=y*N+x,i=j*4;
 if(row<N){
@@ -3560,23 +3629,33 @@ const vx=x*3,vy=y*3+noise(1,x*3,y*3)*24,k=4*(y*256+x);
        veil.data[k+3]=clip((noise(0,vx,vy*5)+.66*noise(2,vx,vy*4)+.27*noise(4,vx,vy*3)-1.02)*1.6)*114
 }
 }else{
-const h=heights[j];if(h<=0)continue;
-
-const near=sample(heights,x-2,y-1),back=sample(heights,x+2,y+1);
-const up=sample(heights,x-7,y-5),down=sample(heights,x+7,y+5);
-const shadeDepth=Math.max(0,up-h-.09,sample(heights,x-14,y-10)-h-.22);
-const relief=.88*(back-near)+.48*(down-up)+.6*(h-.5*(near+back))-.58*shadeDepth;
-const light=.27+relief+.15*h-.34*clip((wet[j]-.55)*2.4);
-const sun=.5+.5*light/Math.sqrt(.26+light*light);
-const density=h/Math.sqrt(.58+h*h);
-      data.data[i]=94+164*sun;data.data[i+1]=115+142*sun;data.data[i+2]=140+115*sun;
-      data.data[i+3]=Math.pow(density,.91)*255;
-      shadow.data[i]=12;shadow.data[i+1]=30;shadow.data[i+2]=52;shadow.data[i+3]=density*178
+const h=heights[j]*.32+soft[j]*.51+mist[j]*.17;
+if(h<.001)continue;
+const near=sample(soft,x-2,y-1),back=sample(soft,x+2,y+1);
+const up=sample(soft,x-7,y-5),down=sample(soft,x+7,y+5);
+const shadeDepth=Math.max(0,up-h-.09,sample(mist,x-14,y-10)-h-.22);
+const relief=.97*(back-near)+.52*(down-up)+.78*(h-.5*(near+back))-.63*shadeDepth;
+const light=.28+relief+.17*h-.34*clip((wet[j]-.55)*2.4);
+const sun=.5+.5*light/Math.sqrt(.19+light*light);
+const density=1-Math.exp(-1.68*h);
+data.data[i]=94+167*sun;data.data[i+1]=114+145*sun;data.data[i+2]=140+117*sun;
+data.data[i+3]=density*255;
+rim(j,x,y,h,-1,warm[0].data);
+rim(j,x,y,h,1,warm[1].data);
+shadow.data[i]=15;shadow.data[i+1]=31;shadow.data[i+2]=54;
+shadow.data[i+3]=155*(1-Math.exp(-1.38*mist[j]))
 }
 }
 }
-if(row<N*2){setTimeout(chunk,0);return}
-for(const [pic,img] of [[low,data],[shade,shadow],[high,veil],[scud,broken]])pic.getContext('2d').putImageData(img,0,0);
+if(row<N*6){setTimeout(chunk,0);return}
+for(const [pic,img] of [[low,data],[shade,shadow],[high,veil],[scud,broken],[west,warm[0]],[east,warm[1]]])pic.getContext('2d').putImageData(img,0,0);
+// Filter the wisps with a repeating gutter, so the edges also sample their neighbours.
+for(const pic of [scud,high]){
+ const w=pic.width,tmp=surface(w+12),g=tmp.getContext('2d');
+ g.translate(6,6);g.fillStyle=g.createPattern(pic,'repeat');g.fillRect(-6,-6,w+12,w+12);
+ const target=pic.getContext('2d');target.save();target.clearRect(0,0,w,w);
+ target.filter='blur(0.85px)';target.drawImage(tmp,-6,-6);target.restore()
+}
    readyAt=performance.now();ready=true;building=false
 }
   setTimeout(chunk,0)
@@ -3588,15 +3667,18 @@ const opacity=Math.min(1,Math.max(0,(performance.now()-readyAt)/1700));
 const strength=chartPrefs.cloudOpacity/100*opacity*opacity*(3-2*opacity),level=chartPrefs.detail,drift=skyFlow();
 const {night,twilight,sunX,sunY}=frameLight;
 function tile(pic,dx,dy,span,alpha){
-const side=v.scale*span,wrap=n=>((n%side)+side)%side-side;
-const left=wrap(v.left+dx*v.scale),top=wrap(v.top+dy*v.scale);
-   ctx.globalAlpha=Math.min(1,alpha*strength);
-for(let y=top;y<canvas.height;y+=side)for(let x=left;x<canvas.width;x+=side){
-const l=Math.round(x),t=Math.round(y);
-    ctx.drawImage(pic,l,t,Math.round(x+side)-l,Math.round(y+side)-t)
+ const scale=v.scale*span/pic.width;
+ // Interpolate at the true subpixel drift instead of snapping every frame.
+ const left=v.left+dx*v.scale,top=v.top+dy*v.scale;
+ ctx.save();
+ ctx.globalAlpha=Math.min(1,alpha*strength);
+ ctx.translate(left,top);ctx.scale(scale,scale);
+ if(!patterns.has(pic))patterns.set(pic,ctx.createPattern(pic,'repeat'));
+ ctx.fillStyle=patterns.get(pic);
+ ctx.fillRect(-left/scale,-top/scale,canvas.width/scale,canvas.height/scale);
+ ctx.restore()
 }
-}
-  ctx.save();ctx.imageSmoothingEnabled=true;ctx.imageSmoothingQuality='low';
+ctx.save();ctx.imageSmoothingEnabled=true;ctx.imageSmoothingQuality='medium';
 const x=drift.x+2*Math.sin(phase*.24),y=drift.y+1.5*Math.sin(phase*.17);
 if(shadowOnly){
 if(level)tile(shade,x-sunX*(12+twilight*11),y-sunY*(12+twilight*11),N,(.61+twilight*.1)*(1-night*.92));
@@ -3607,13 +3689,14 @@ if(level&&chartPrefs.lowClouds){
    tile(scud,drift.x*.5+phase*.46,drift.y*.5+phase*.19,384,(level===2?.68:.46)*(1-night*.64))
 }
 
-const blue=Math.round(night*14),amber=Math.round(twilight*8);
-if(level&&(blue||amber)&&tone!==blue*10+amber){
-const b=tinted.getContext('2d');b.save();b.clearRect(0,0,N,N);b.drawImage(low,0,0);
-   b.globalCompositeOperation='source-atop';
-if(amber){b.globalAlpha=amber*.043;b.fillStyle='#f5ae72';b.fillRect(0,0,N,N)}
-if(blue){b.globalAlpha=blue*.045;b.fillStyle='#203859';b.fillRect(0,0,N,N)}
-   b.restore();tone=blue*10+amber
+const blue=Math.round(night*32),amber=Math.round(twilight*32),side=sunX>0?1:0;
+const key=blue*100+amber*(side?1:-1);
+if(level&&(blue||amber)&&tone!==key){
+ const b=tinted.getContext('2d');b.save();b.clearRect(0,0,N,N);b.drawImage(low,0,0);
+ b.globalCompositeOperation='source-atop';
+ if(amber){b.globalAlpha=amber*.027;b.drawImage(sunlit[side],0,0)}
+ if(blue){b.globalAlpha=blue*.016;b.fillStyle='#213959';b.fillRect(0,0,N,N)}
+ b.restore();patterns.delete(tinted);tone=key
 }
   tile(level&&(blue||amber)?tinted:low,x,y,N,1-night*.25);
 if(level&&chartPrefs.cirrus)tile(high,drift.x*2+phase*1.3,drift.y*2+phase*.26,384,(level===2?.44:.29)*(1-.65*night));
@@ -3625,6 +3708,7 @@ return {build,render}
 
 const airLayer=(()=>{
 const sheet=document.createElement('canvas'),brush=sheet.getContext('2d');
+const mistSheet=document.createElement('canvas'),mixMist=mistSheet.getContext('2d');
 let frame,last=-Infinity,ox,oy,step,stamp;
 
 const cols=Math.ceil(MAP_W/12),rows=Math.ceil(MAP_H/12),climate=new Uint8Array(cols*rows)
@@ -3651,13 +3735,13 @@ const clip=x=>Math.max(0,Math.min(1,x));
 function paint(v,now,phase,d){
 if(!heightData||!chartPrefs.detail||!chartPrefs.groundMist)return;
 const quality=chartPrefs.detail,{night,dawn}=frameLight;
-const stride=Math.max(2,Math.ceil(Math.max(canvas.width,canvas.height)/(quality===2?124:88)/v.scale));
+const stride=Math.max(1,Math.ceil(Math.max(canvas.width,canvas.height)/(quality===2?182:132)/v.scale));
 const unit=stride*v.scale,x=-v.left/unit,y=-v.top/unit;
 const w=Math.ceil(canvas.width/unit)+10,h=Math.ceil(canvas.height/unit)+10;
 const key=[stride,w,h,chartPrefs.sunCycle,chartPrefs.night,Math.round(night*24),Math.round(dawn*24),state.seed].join('/');
 if(stamp!==key||now<last||now-last>240||x<ox+1||x>ox+7||y<oy+1||y>oy+7){
 if(!frame||sheet.width!==w||sheet.height!==h){
-    sheet.width=w;sheet.height=h;frame=brush.createImageData(w,h)
+    sheet.width=mistSheet.width=w;sheet.height=mistSheet.height=h;frame=brush.createImageData(w,h)
 }
    stamp=key;ox=Math.floor(x)-4;oy=Math.floor(y)-4;last=now;step=stride;
 const pixels=frame.data;
@@ -3682,9 +3766,13 @@ const mix=curtain/(fog+curtain+.001);
     pixels[k+3]=Math.min(136,255*(fog+curtain))
 }
    brush.putImageData(frame,0,0)
+   // Soften coastal fog on its small grid, never blur the map or its labels.
+   mixMist.clearRect(0,0,w,h)
+   mixMist.filter='blur(1.12px)'
+   mixMist.drawImage(sheet,0,0)
 }
-  ctx.save();ctx.globalAlpha=chartPrefs.storm/100;ctx.imageSmoothingEnabled=true;ctx.imageSmoothingQuality='low';
-  ctx.drawImage(sheet,v.left+(ox-.5)*unit,v.top+(oy-.5)*unit,w*unit,h*unit);ctx.restore()
+  ctx.save();ctx.globalAlpha=chartPrefs.storm/100;ctx.imageSmoothingEnabled=true;ctx.imageSmoothingQuality='high';
+  ctx.drawImage(mistSheet,v.left+(ox-.5)*unit,v.top+(oy-.5)*unit,w*unit,h*unit);ctx.restore()
 }
 return {paint,climateMix}
 })();
@@ -9319,6 +9407,7 @@ add('Beliefs and calendar','Orath','A city under seven awnings','The Seven House
 add('Beliefs and calendar','The Red Vigil','Four rites of the vesper reed','The mirror keepers serve the sacred leaf to willing initiates. Moth sight and Mirror kin ease travel without blood. Red wardens must feed every five days and Keepers of dusk every three. Carry donor flasks or visit a willing donor in town. A wash removes one rank at a time. No rite is needed to work for the court.')
 add('Merchant houses','Seventh household','Reed growers of the forest waterways','Sela weighs the harvest. Tovan leads the baggage train. Somewhere among their rolls is a lost name. Take a commission from Sela through Orath in the ledger.')
 add('Trade and travel','Camping on a journey','The crew carries food, water and dressings apart from the cargo hold. Open Route to fill your pack or choose a halfway stop. You can make camp at any time between encounters. A train, ship or skybridge passage offers a berth instead of a tent.','The clock waits while you decide. Rest takes time and increases hunger and thirst. Late deliveries pay less, perishables age and the Red Vigil continues. Choose Continue travelling to resume the same passage.','The outfitters charge less for supplies in town. Upgrades travel with your house, including on journeys by rail, sea and air.');
+add('Trade and travel','Hunting and gathering','Camp on the road or a camel trail and open Hunt. At sea and on the delta, open Fish. Scout first to spot wildlife and improve the odds nearby. Catches are more likely at dawn and dusk. Darkness and rough weather make them harder.','A catch fills up to two empty meal slots. Gather local plants for a meal or a dressing. Each activity becomes available again after 40 km of travel or on a new journey. Even a failed hunt costs time and effort.','Open Field notes in your camp or at the outfitter to read about your finds. Look for different plants, game and wildlife as the terrain changes.');
 window.Offshore?.atlasEntries(add);
 window.CupBook?.atlas(add);
 for(const z of ZODIAC_SIGNS)add('Beliefs and calendar',z.name,z.card+' · Days '+z.days.join('–')+' of the 183-day cycle.','The '+z.host.toLowerCase()+' keep this watch at the '+z.card.toLowerCase()+'. Its traditional patron is '+z.divine+'.',z.trade,z.omen,z.romance);
@@ -16531,6 +16620,31 @@ return {open,roll,current,tick,render,atlas,local,cityCard,issue,notice,routeBut
 @media(max-height:540px){#campBook .wcArt{min-height:100px;padding:12px}#campBook footer{padding:6px 12px}#campBook button.wcGo{min-height:38px;padding:7px 12px}}
 
 
+#campBook nav button{min-width:0}
+#campBook .wcGround{display:flex;align-items:baseline;justify-content:space-between;flex-wrap:wrap;gap:4px 10px}
+#campBook .wcGround span,#campBook .wcFactors{font:600 14px/1.45 var(--sans);color:#355e53}
+#campBook .wcFactors{margin:3px 0 9px;color:#79501b}
+#campBook button.wcField{display:grid;grid-template-columns:1fr auto;gap:4px 14px;align-items:center;width:100%;margin:6px 0;padding:10px 12px;text-align:left}
+#campBook button.wcField:disabled{opacity:1;color:#686557}
+#campBook button.wcField:disabled .wcYield{color:#565145;background:#dfd7c5}
+#campBook .wcCost{display:block;margin-top:4px;font:500 13px/1.32 var(--sans)}
+#campBook .wcField small{margin-left:4px}
+#campBook .wcYield{font:650 14px/1.4 var(--sans);text-align:center;min-width:158px;padding:6px 8px;border-radius:4px}
+#campBook button:enabled .wcYield{background:#1e504c;color:#ffefc7}
+#campBook .wcField .wcWarning{grid-column:1/-1}
+#campBook .wcBook{border-top:1px solid #c7b58e;margin-top:10px}
+#campBook .wcBook summary{color:#17464a;padding:10px 0 4px;font:700 18px/1.25 var(--serif);cursor:pointer}
+#campBook .wcLeaf{margin-top:10px;background:#fffaf0;border:1px solid #d7cbad;padding:13px 15px;border-radius:5px}
+#campBook .wcLeaf small{color:#855721}
+#campBook .wcLeaf p{font:500 15px/1.45 var(--sans);margin:6px 0 0}
+#campBook .wcLeaf b{display:block;margin-bottom:2px;color:#17464a;font:700 18px/1.2 var(--serif);}
+@media(max-width:610px){
+ #campBook button.wcField{grid-template-columns:1fr;padding:9px 10px;gap:6px}
+ #campBook .wcYield{padding:4px 6px;min-width:0}
+ #campBook nav button{flex:1 1 auto;padding:6px 3px}
+ #campBook .wcLeaf{padding:10px}
+}
+@media(max-width:365px){#campBook nav button{font-size:12px}#campBook .wcCost{font-size:12px}}
 </style>
 <script>
 // Keep the original travel record, route, tickets and encounters intact.
@@ -16558,7 +16672,8 @@ function kit(){
  if(state!==owner||!state.waycamp){
   const old=state.waycamp||{}
   const levels=[0,1,2,3].map(i=>cap(old.gear?.[i],2))
-  state.waycamp={gear:levels,stock:[cap(old.stock?.[0],3+levels[3]*2,2),cap(old.stock?.[1],2+levels[3],1)],halfway:old.halfway===true}
+  state.waycamp={gear:levels,stock:[cap(old.stock?.[0],3+levels[3]*2,2),cap(old.stock?.[1],2+levels[3],1)],halfway:old.halfway===true,
+   notes:Array.isArray(old.notes)?[...new Set(old.notes.filter(key=>noteKeys.has(key)))]:[]}
   owner=state
  }
  return state.waycamp
@@ -16652,10 +16767,13 @@ function context(){
  const cabin={ferry:'Ship’s cabin',railroad:'Sleeper carriage',skybridge:'Airship berth'}[mode]
  const km=Math.max(0,Math.round(tr.km-(seg?.covered??tr.km*f)))
  const region=REGION_NAMES[c.region]||c.name
+ const step=seg?tr.legs.indexOf(seg.leg):-1
+ const delta=mode==='ferry'&&isDeltaCrossing(step<0?tr:{legs:[seg.leg],path:[tr.legs[step-1]?.to??tr.from,seg.leg.to]})
  const severe=!cabin&&(w.severity==='Red'||w.severity==='Orange')
  return {title:cabin||(k.gear[0]===2?'Merchant’s pavilion':'Roadside camp'),
   art:mode==='ferry'?2:cabin?3:k.gear[0]===2?1:0,top:tr.from+' → '+tr.to,
-  place:(mode==='ferry'&&isDeltaCrossing(tr)?'Delta channel':region)+' · '+w.name,
+  region:c.region,delta,covered:seg?.covered??tr.km*f,severity:w.severity,
+  place:(delta?'Delta channel':region)+' · '+w.name,
   left:tr.hrs*(1-f),km,severe,mode}
 }
 const packMax=i=>i===0?3+kit().gear[3]*2:2+kit().gear[3]
@@ -16734,10 +16852,158 @@ function fittings(){
  }).join('')+'<p class="wcNote">Your crew fits permanent upgrades from travelling stores. Bedding benefits also apply in cabins.</p>'
 }
 
+// Each ground has a quarry, a plant and a wild sighting. The notebook stores
+// stable keys only, so an old ledger never needs a copy of the descriptions.
+const habitats={
+ grass:{title:'Windgrass meadows',item:0,
+  game:['Velathene pouch hare','The doe carries her young in a fold of white fleece. In long grass the whole family leaves a single pair of tracks.'],
+  plant:['Sickle star','Look for the drooping heads on the lee side of the hill. Roasted on a pan lid, the little grains pop like rain on canvas.'],
+  watch:['Bellneck','A long neck rises above the grass. The bronze note that carries down the valley comes from a pouch below the jaw.']},
+ wood:{title:'Amber woodland',item:0,
+  game:['Crookneck grouse','A striped neck sways out of the bracken like a snake. Then the bird unfolds its wings and runs on scaled red legs.'],
+  plant:['Ember chestnut','Even under Everamber’s copper canopy, the split husks shine. Carters bury the nuts in hot ash before striking camp.'],
+  watch:['Hollow wolf','Two pale eyes pass behind the lampcaps. The wolf steps between the glowing stems without brushing a single one.']},
+ reed:{title:'Flooded reed beds',item:1,
+  game:['Veil quail','Three birds break from a puff of silver mist. Only one bends the reeds. The other two vanish in the breeze.'],
+  plant:['Wingreed','Two fins on each stem catch the wind. The soft inner pith makes a fine pad under a clean linen wrap.'],
+  watch:['Nemereth mudhorn','A pair of horns drifts upstream, pushing a raft of flowering reeds. The bull can walk the channel with only his nose above water.']},
+ ridge:{title:'High passes',item:1,
+  game:['Crag runner','Small split hooves grip bare rock. At first light the herd comes down to lick salt from the cut face of the road.'],
+  plant:['Bitterspire','This twisted juniper grows flat against the scree. The healers of Drevik carry little pots of its dark resin in their medical rolls.'],
+  watch:['Shield ram','Two rams meet on the skyline. Their branching horns lock with a crack that sends loose stone skittering over their armoured shoulders.']},
+ frost:{title:'Northern headlands',item:0,
+  game:['Rimehen','Feathers down to the toes let this bird cross a drift without sinking. Look for a fan of tiny prints below the snow line.'],
+  plant:['Gale pine','The wind combs every bough inland. The cones hide oily kernels that keep well on a long winter crossing.'],
+  watch:['Tuskwing','The colony falls silent as a pair surfaces below the ice shelf. Two curved teeth hold a silver fish crosswise in each beak.']},
+ basin:{title:'Dry washes',item:0,
+  game:['Dune burrower','A ripple in the sand betrays broad digging paws. The old tunnels lead straight to the roots of the raincup.'],
+  plant:['Veskar raincup','Sand seals the rim of this fleshy rosette. Break the seal and the pale heart is still cool at noon.'],
+  watch:['Dunebrow','The herd moves across the basin in single file. Calves walk in the shade of the broad horns of the cows.']},
+ strand:{title:'Salt meadows',item:1,
+  game:['Tide dove','At low water the doves wade far out on the flats. A dark stripe on each breast marks the depth at which they turn back.'],
+  plant:['Crownwort','Golden crowns rise from the salt pans. The women of Sahraket press the waxy leaves into salve for salt sores.'],
+  watch:['Lantern cat','A dark cat crosses the wrack line. Its eyes catch the last light from the harbour before it slips into the dunes.']},
+ delta:{title:'Delta channels',item:0,
+  game:['Glassfin','The scales scatter sunlight over the riverbed. Fishers trace the bright flecks back to the shoal under the reed islands.'],
+  plant:['Meruvet lamp lily','Pale petals float in the side channels. A weighted hook brings up the sweet, knotted roots for the galley.'],
+  watch:['Inkveil','A small squid flashes green, then takes on the bars of light between the reeds. Even its shadow seems to disappear.']},
+ bay:{title:'Inshore waters',item:0,
+  game:['Copperback','At slack water the shoals gather beneath the floats of the kelp beds. A turn of the whole school sets the water glowing.'],
+  plant:['Ribbonwrack','Long ribbons lift with the swell. The galley crew hangs them from the rail to dry, then crumbles them into broth.'],
+  watch:['Opal diver','The bird folds its blue wings at the very last instant. A ring on the water is all that remains, until it surfaces with a fish.']},
+ sound:{title:'Open strait',item:1,
+  game:['Stormtail','A forked tail cuts through the wake, where small fish seek shelter in the foam. Trail a bright hook just beyond it.'],
+  plant:['Drift lace','Mats of fine red weed ride the current far from shore. Ship surgeons use the gel from the fronds to keep linen from sticking.'],
+  watch:['Keelback whale','A ridge of overlapping plates breaks the swell. A calf comes up beside it, still smooth from head to tail.']}
+}
+const species=['game','plant','watch']
+const noteKeys=new Set(Object.keys(habitats).flatMap(id=>species.map(type=>id+'.'+type)))
+const groundRange=40
+function ground(c){
+ if(c.mode==='ferry'){
+  if(c.delta)return 'delta'
+  return Offshore.exposed(trip,trip.clockProgress)?'sound':'bay'
+ }
+ if(c.mode!=='highway'&&c.mode!=='camel')return null
+ return ({gloom:'wood',odiferae:'reed',haifan_wetland:'reed',snowholme:'ridge',
+  morovian_highlands:'ridge',caledonia:'ridge',normark:'frost',nsj:'frost',
+  desert_basin:'basin',southern_coast:'strand'})[c.region]||'grass'
+}
+function fieldName(c){
+ return c.mode==='ferry'?'Fish':ground(c)?'Hunt':'Field notes'
+}
+function notebook(current){
+ const seen=kit().notes
+ const sections=Object.entries(habitats).map(([id,h])=>{
+  const entries=species.filter(key=>seen.includes(id+'.'+key))
+  if(!entries.length)return ''
+  return '<div class="wcLeaf"><small>'+h.title+' · '+entries.length+' / 3</small>'+
+   entries.map(key=>'<p><b>'+h[key][0]+'</b> '+h[key][1]+'</p>').join('')+'</div>'
+ }).join('')
+ const title='Field notes · '+seen.length+' / '+noteKeys.size
+ const pages=sections||'<p class="wcNote">Scout, hunt, fish or gather to record the wildlife and plants you find. Each habitat holds three discoveries.</p>'
+ return current?'<details class="wcBook"><summary>'+title+'</summary>'+pages+'</details>':
+  '<strong>'+title+'</strong><p class="wcNote">'+(trip?'The crew stays aboard on this leg. ':'')+'Make camp on a road or camel trail to hunt. On a ship, fish from the rail. Your notes travel with you.</p>'+pages
+}
+
+function outing(c){
+ const id=ground(c)
+ if(!id)return null
+ const h=habitats[id],fish=c.mode==='ferry',k=kit()
+ const {rise,set}=daylightSchedule(),m=state.hour*60
+ const edge=Math.min(m-rise,set-m)
+ const light=edge< -60?-16:edge<=75?12:0
+ const weather=c.severity==='Red'? -24:c.severity==='Orange'? -12:0
+ // Individual distances prevent farming a site by reopening camp or reloading.
+ function remaining(key){
+  const last=trip.outings?.[key]?.km
+  return Number.isFinite(last)?Math.max(0,Math.ceil(groundRange-(c.covered-last)-1e-6)):0
+ }
+ const scouted=remaining('watch')>0&&trip.outings.watch.id===id
+ const odds=Math.min(96,66+light+weather+(scouted?18:0))
+ const factors=[light===12?(m<720?'Dawn +12':'Dusk +12'):light?'Night −16':'Daylight',weather?'Weather −'+(-weather):'',scouted?'Scouted +18':''].filter(Boolean)
+ function make(key,name,hours,fatigue,hunger,thirst,item,amount){
+  const wait=remaining(key),room=item==null?0:packMax(item)-k.stock[item]
+  const count=Math.min(room,amount)
+  const reason=wait?(trip.outings[key].km+groundRange>=trip.km?'Next journey':'Try again in '+wait+' km'):
+   state.fatigue+fatigue>=100?'Rest first':state.hunger+hunger>=100||state.thirst+thirst>=100?'Eat & drink first':
+   item!=null&&!room?(item?'Dressings full':'Meals full'):''
+  const delay=late(c,hours)-late(c)
+  const risk=arrivalLoss(state.hunger+hunger,state.thirst+thirst)>0
+  const warning=delay?delay+(delay===1?' delivery':' deliveries')+' would run late':risk?'Risk of health loss on arrival':''
+  const prize=count+' '+(item?'dressing':'meal')+(count===1?'':'s')
+  const reward=key==='watch'?(remaining('game')?'Wildlife sighting':'+18 points nearby'):
+   (key==='game'?odds+'% chance · ':'')+prize
+  return {key,name,hours,fatigue,hunger,thirst,item,count,reason,warning,reward,prize}
+ }
+ return {id,h,odds,factors,rows:[
+  make('watch',fish?'Watch the wake':'Scout tracks',.5,1,0,0,null,0),
+  make('game',(fish?'Fish':'Hunt')+' · '+h.game[0],2,fish?3:6,3,fish?2:4,0,2),
+  make('plant','Gather · '+h.plant[0],1,2,1,2,h.item,1)
+ ]}
+}
+function fieldPanel(c){
+ const o=outing(c)
+ if(!o)return notebook(false)
+ const k=kit()
+ const rows=o.rows.map(r=>{
+  const changes=['Fatigue +'+r.fatigue,r.hunger?'Hunger +'+r.hunger:'',r.thirst?'Thirst +'+r.thirst:''].filter(Boolean)
+  return button('field-'+r.key,'<span class="wcAction"><strong>'+r.name+'<small>'+duration(r.hours)+'</small></strong>'+
+   '<span class="wcCost">'+changes.join(' · ')+'</span></span>'+
+   '<span class="wcYield">'+(r.reason||r.reward)+'</span>'+
+   (!r.reason&&r.warning?'<em class="wcWarning">'+r.warning+'</em>':''),!!r.reason,'wcField')
+ }).join('')
+ return '<div class="wcGround"><strong>'+o.h.title+'</strong><span>Meals '+k.stock[0]+'/'+packMax(0)+' · Dressings '+k.stock[1]+'/'+packMax(1)+'</span></div>'+
+  '<div class="wcFactors">'+o.factors.join(' · ')+' · '+o.odds+'% '+(c.mode==='ferry'?'fishing':'hunting')+' chance</div>'+
+  rows+'<p class="wcNote">Each activity renews after '+groundRange+' km. Time spent here counts toward deadlines and spoilage.</p>'+notebook(true)
+}
+function takeOuting(key){
+ const c=context(),o=outing(c),r=o?.rows.find(row=>'field-'+row.key===key)
+ if(!r||r.reason)return
+ const k=kit(),note=o.id+'.'+r.key,[name,detail]=o.h[r.key]
+ const fresh=!k.notes.includes(note)
+ if(fresh)k.notes.push(note)
+ const sites=(trip.outings??={})
+ sites[r.key]={id:o.id,km:c.covered}
+ let result
+ if(r.key==='watch'){
+  result=name+' · '+detail
+ }else{
+  const success=r.key==='plant'||randKey(['hunt',trip.from,trip.to,o.id,Math.floor(c.covered/groundRange),Math.floor(raceTime()*2)].join('|'))<o.odds/100
+  if(success)k.stock[r.item]+=r.count
+  result=name+' · '+(success?'Packed '+r.prize+'.':c.mode==='ferry'?'The line went slack. No catch.':'The trail went cold. No catch.')
+ }
+ state.fatigue+=r.fatigue
+ state.hunger+=r.hunger
+ state.thirst+=r.thirst
+ trip.campHours=(trip.campHours||0)+r.hours
+ advanceGameHours(r.hours)
+ return result+' '+duration(r.hours)+' spent.'+(fresh?' New field note.':'')
+}
 function render(keep=false){
  const c=context(),tr=trip,pos=keep?scroll.scrollTop:0
  const focus=frame.contains(document.activeElement)?document.activeElement.dataset.wc:null
- const nav=names.map((n,i)=>i||tr?button('tab'+i,n,false,tab===i?'selected':''):'').join('')
+ const nav=(tr?[0,3,1,2]:[1,2,3]).map(i=>button('tab'+i,i===3?fieldName(c):names[i],false,tab===i?'selected':'')).join('')
  const meters=keys.map((key,i)=>{
   const value=state[key]
   return '<div><span>'+statNames[i]+'</span><b>'+Math.round(value)+'</b><i><u style="width:'+Math.min(100,value)+'%"></u></i></div>'
@@ -16747,7 +17013,7 @@ function render(keep=false){
   (tr?'<div class="wcStats">'+meters+'</div>':'')+
   '<nav aria-label="Camp">'+nav+'</nav><div class="wcBody">'+
   (message?'<div class="wcMessage" role="status">'+escape(message)+'</div>':'')+
-  [restList,supplies,fittings][tab](c)+'</div>'
+  [restList,supplies,fittings,fieldPanel][tab](c)+'</div>'
  foot.innerHTML='<div><b>'+(tr?c.km+' km to '+escape(tr.to):'Camp kit')+'</b><span>'+(tr?arrival(c):kit().gear.reduce((x,y)=>x+y,0)+' of 8 upgrades fitted')+'</span></div>'+
   button('leave',tr?'Continue travelling':'Done',false,'wcGo')
  scroll.scrollTop=pos
@@ -16776,6 +17042,9 @@ function act(key){
    trip.campHours=(trip.campHours||0)+h
    advanceGameHours(h)
    log=title+' · '+duration(h)+' spent on the way to '+trip.to+'.'
+  }else if(tab===3&&trip?.camped&&key.startsWith('field-')){
+   log=takeOuting(key)
+   if(!log)return
   }else if((tab===1&&key.startsWith('stock'))||(tab===2&&key.startsWith('fit'))){
    const gear=tab===2
    if(gear?k.gear[index]>=2:k.stock[index]>=packMax(index))return
@@ -16791,6 +17060,7 @@ function act(key){
   addLog('Camp · '+log,'travel')
   dirty=true;flushLedger()
   render(true)
+  if(tab===3)scroll.querySelector('.wcMessage')?.scrollIntoView({block:'nearest'})
  }finally{busy=false}
 }
 frame.addEventListener('click',e=>{
