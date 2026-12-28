@@ -1,22 +1,29 @@
 """Scene coverage and saved-encounter checks. Run with Playwright and Chromium."""
 
 import shutil
+from contextlib import ExitStack
+from functools import partial
+from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+from threading import Thread
 from pathlib import Path
 from playwright.sync_api import sync_playwright
 
 
 def test_scenes():
-    # Serve just the extracted HTML. The artwork must work without external assets.
-    path = Path(__file__).resolve().parents[1] / 'index.html'
-    with sync_playwright() as pw:
+    # Serve only the standalone document. Streaming large embedded portraits
+    # through Playwright's route.fulfill on each reload can exceed the timeout.
+    handler = partial(SimpleHTTPRequestHandler, directory=str(Path(__file__).resolve().parents[1]))
+    with ThreadingHTTPServer(('127.0.0.1', 0), handler) as server, ExitStack() as stack, sync_playwright() as pw:
+        Thread(target=server.serve_forever, daemon=True).start()
+        stack.callback(server.shutdown)
+        url = f'http://127.0.0.1:{server.server_port}/'
         browser = pw.chromium.launch(executable_path=shutil.which('chromium'))
         page = browser.new_page(viewport={'width': 1344, 'height': 875})
         page.set_default_timeout(75000)
         errors = []
         page.on('pageerror', lambda err: errors.append(str(err)))
-        page.route('**/*', lambda route: route.fulfill(path=str(path), content_type='text/html')
-                   if route.request.url == 'http://localhost/' else route.abort())
-        page.goto('http://localhost/')
+        page.route('**/*', lambda route: route.continue_() if route.request.url == url else route.abort())
+        page.goto(url)
         js = page.evaluate
         page.click('.seaMenu .gilded')
         page.click('#startNew')
