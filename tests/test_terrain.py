@@ -20,6 +20,38 @@ def new_game(page, url):
     page.evaluate("showPortLedger(false); state.hour=12; refresh()")
 
 
+def exercise_shores(page):
+    # The camera and the GPU use the same surface. Sample the sailing line
+    # between waypoints too, so a short spit across the route can't slip in.
+    assert page.evaluate("""() => {
+      const wet = (x,y) => bankDistance(Math.floor(x)+MAP_W*Math.floor(y))>0 &&
+                         ReliefMap.height(x,y)<.01
+      const route=meruvetFerry.channel
+      for(let i=1;i<route.length;i++) {
+        const [a,b]=route[i-1], [x,y]=route[i]
+        for(let step=0;step<=10;step++)
+          if(!wet(a+(x-a)*step/10,b+(y-b)*step/10))throw Error('Dry ferry channel near '+i)
+      }
+      const open=[[1013,654],[970,155],[990,1080],[347,103],[473,228],[189,297],
+                  [237,185],[315,231],[470,161],[217,347],[413,958],[817,957]]
+      if(!open.every(([x,y])=>wet(x,y)))throw Error('Lake or sea raised above water level')
+      if(bankDistance(733*MAP_W+947)>=0)throw Error('Mirket lost its island')
+      return true
+    }""")
+    # Every named region gets a placement and respects the place name switch.
+    assert page.evaluate("""() => {
+      const names = new Set(landformNames.map(item=>item[0]))
+      if(!Object.keys(REGION_NAMES).every(k=>names.has(k)))return false
+      const center={view:chartView(city())}
+      const pref=chartPrefs.regionLabels, boxes=[]
+      try {
+        chartPrefs.regionLabels=false
+        nameLandscapes(center,globe(),boxes)
+        return !boxes.length
+      } finally { chartPrefs.regionLabels=pref }
+    }""")
+
+
 def exercise_map(page):
     js = page.evaluate
     button = page.locator("#terrainSwitch")
@@ -90,6 +122,7 @@ def test_terrain():
                 if fallback:
                     page.add_init_script("window.OffscreenCanvas=undefined")
                 new_game(page, url)
+                exercise_shores(page)
                 if fallback:
                     assert page.evaluate("!ReliefMap.detailed && ReliefMap.active()")
                     page.click("#terrainSwitch")
