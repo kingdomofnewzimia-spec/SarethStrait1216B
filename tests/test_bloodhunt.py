@@ -71,6 +71,7 @@ def exercise(page):
     before = js('[raceTime(),state.travel.clockProgress,state.waycamp.stock]')
     assert 'Dune burrower' in animal.text_content() and 'Wanted unchanged' in animal.text_content()
     assert 'Wanted +1' in traveler.text_content() and 'Guaranteed feeding' in traveler.text_content()
+    assert 'Morality −18' in traveler.text_content()
     capture('camp')
     act('field-traveler')
     assert js('[raceTime(),state.travel.clockProgress,state.waycamp.stock]') == [before[0]+2, *before[1:]]
@@ -79,6 +80,7 @@ def exercise(page):
     assert js('!state.waycamp.notes.length && state.travel.campHours===2 && state.outlaw.offenses===1')
     assert 'fed on a traveler' in page.locator('#campBook .wcMessage').text_content()
     assert animal.is_disabled() and traveler.is_disabled()
+    assert js('Morality.score()') == -18
     capture('traveler')
     act('intel')
     assert js('state.cash===492 && state.outlaw.patrol.intelUntil-raceTime()===24')
@@ -110,10 +112,12 @@ def exercise(page):
     camp(3)
     js("Object.assign(outlawRecord(),{wanted:2,bond:{amount:14,remaining:1}})")
     js("reportSighting(state.location, 'The warrant office')")
+    score = js("Morality.score()")
     leads = js("state.outlaw.patrol.leads")
     act('field-blood')
     assert js('state.outlaw.wanted===2 && state.outlaw.bond.amount===14')
     assert js('state.outlaw.patrol.leads') == leads
+    assert js('Morality.score()') == score
     assert js('state.orath.flasks===2 && state.orath.due-raceTime()===120 && state.travel.campHours===2')
     assert js('state.waycamp.notes.includes("basin.game") && !state.outlaw.offenses && !state.travel.reportedOffense')
     assert animal.is_disabled() and traveler.is_disabled()
