@@ -20,6 +20,13 @@ def test_satellite():
             page.set_default_timeout(60000)
             errors = []
             page.on('pageerror', lambda exc: errors.append(str(exc)))
+            # Migrate a save from the retired illustrated surface. Its own
+            # contour setting should not override the terrain preference.
+            page.add_init_script("""if(!localStorage.getItem('moroviaChartPreferences'))
+                localStorage.setItem('moroviaChartPreferences',JSON.stringify({
+                  satellite:0, watercolor:true, topo:true, satelliteTopo:false,
+                  terrainAngle:56, movingSun:false, lighting:225
+                }))""")
             page.goto(f"http://127.0.0.1:{server.server_port}/")
             check_chart(page)
             assert not errors, errors
@@ -47,6 +54,9 @@ def check_chart(page):
     page.click("[data-first-job]")
     page.wait_for_function("mapLoaded && terrainLight.ready()")
     assert page.evaluate("defaultAtlas===satelliteDisplay && satelliteDisplay!==satelliteAtlas")
+    prefs = page.evaluate("JSON.parse(localStorage.getItem('moroviaChartPreferences'))")
+    assert not {'satellite', 'watercolor', 'satelliteTopo'}.intersection(prefs)
+    assert prefs['terrainAngle'] == 56 and prefs['lighting'] == 225 and not prefs['movingSun']
     # Render the same cloud front over empty pixels to check actual density.
     sums = page.evaluate("""() => {
         const old = chartPrefs.cloudOpacity, view = {left:0,top:0,scale:1}
@@ -80,12 +90,14 @@ def check_chart(page):
     expect(slider).to_be_disabled()
     control.check()
     expect(slider).to_be_enabled()
-    page.locator('input[name="chartSurface"][value="0"]').check()
-    page.wait_for_function("defaultAtlas===flatData")
-    page.locator('input[name="chartSurface"][value="1"]').check()
-    page.wait_for_function("defaultAtlas===satelliteDisplay && terrainLight.ready()")
+    expect(page.locator('[name="chartSurface"],[data-chart="satellite"],[data-chart="watercolor"]')).to_have_count(0)
+    control = page.locator('[data-chart="topo"]')
+    expect(control).not_to_be_checked()
+    control.check()
+    page.wait_for_function("chartPrefs.topo && defaultAtlas===satelliteDisplay && terrainLight.ready()")
     page.reload()
     expect(slider).to_have_value("250")
+    expect(control).to_be_checked()
     page.click("#continueBtn")
     page.set_viewport_size({"width":375, "height":790})
     open_chart()
