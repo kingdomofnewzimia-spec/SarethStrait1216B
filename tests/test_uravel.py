@@ -11,43 +11,58 @@ from playwright.sync_api import expect, sync_playwright
 
 def check_channel(page):
     assert page.evaluate("""() => {
-      const r=uravelFerry, line='line-'+ROUTES.indexOf(r)
-      if(!cityServices.get(r.from).has('ferry') ||
-         new Set(ROUTES.map(r=>r.key)).size!==ROUTES.length)return false
-      for(let i=1;i<r.channel.length;i++){
-        const [a,b]=r.channel[i-1], [u,v]=r.channel[i]
-        for(let j=0;j<=100;j++){
-          const x=a+(u-a)*j/100,y=b+(v-b)*j/100
-          if(bankDistance(Math.floor(x)+MAP_W*Math.floor(y))<=0 ||
-             ReliefMap.height(x,y)>=.01)throw Error('Dry river channel near '+i)
+      const full=playerPlan('Urdavel','Serevash','ferry')
+      if(!full.path.includes('Neshavur') || quotePlan(full).tickets.ferry!==1 ||
+         !cityServices.get('Neshavur').has('ferry') ||
+         !playerPlan('Neshavur','Meruvet','railroad') ||
+         !playerPlan('Neshavur','Karzefan','highway'))return false
+      if(JSON.stringify([...upperUravel.channel,...lowerUravel.channel.slice(1)])!==
+         JSON.stringify(uravelFerry.channel))return false
+      for(const r of [uravelFerry,upperUravel,lowerUravel]){
+        const line='line-'+ROUTES.indexOf(r)
+        if(!cityServices.get(r.from).has('ferry') ||
+           new Set(ROUTES.map(r=>r.key)).size!==ROUTES.length)return false
+        for(let i=1;i<r.channel.length;i++){
+          const [a,b]=r.channel[i-1], [u,v]=r.channel[i]
+          for(let j=0;j<=100;j++){
+            const x=a+(u-a)*j/100,y=b+(v-b)*j/100
+            if(bankDistance(Math.floor(x)+MAP_W*Math.floor(y))<=0 ||
+               ReliefMap.height(x,y)>=.01)throw Error('Dry river channel near '+i)
+          }
         }
-      }
-      for(const [a,b,dir] of [[r.from,r.to,'Downstream'],[r.to,r.from,'Upstream']]){
-        const plan=playerPlan(a,b,'ferry'),direct=playerPlan(a,b,line)
-        const expected=a===r.from?r.channel:r.channel.slice().reverse()
-        for(const p of [plan,direct]){
-          if(!isUravelCrossing(p)||isDeltaCrossing(p)||quotePlan(p).tickets.ferry!==1 ||
-             JSON.stringify(p.legs[0].points)!==JSON.stringify(expected))throw Error('Path from '+a)
-          if(Math.abs(p.km-shortestPath(a,b,'ferry').km)>.001)throw Error('Distance from '+a)
-          for(const t of [0,.25,.5,.75,1]){
-            if(uravelPassage(p,t)!==dir||Offshore.exposed(p,t))throw Error('Position from '+a)
+        for(const [a,b,dir] of [[r.from,r.to,'Downstream'],[r.to,r.from,'Upstream']]){
+          const plan=playerPlan(a,b,'ferry'),direct=playerPlan(a,b,line)
+          const expected=a===r.from?r.channel:r.channel.slice().reverse()
+          for(const p of [plan,direct]){
+            if(!isUravelCrossing(p)||isDeltaCrossing(p)||quotePlan(p).tickets.ferry!==1 ||
+               JSON.stringify(p.legs[0].points)!==JSON.stringify(expected))throw Error('Path from '+a)
+            if(Math.abs(p.km-shortestPath(a,b,'ferry').km)>.001)throw Error('Distance from '+a)
+            for(const t of [0,.25,.5,.75,1]){
+              if(uravelPassage(p,t)!==dir||Offshore.exposed(p,t))throw Error('Position from '+a)
+            }
           }
         }
       }
-      const a=playerPlan('Sahraket',r.from,'ferry'), b=playerPlan(r.from,'Sahraket','ferry')
-      return a.path.at(-2)===r.to && b.path[1]===r.to &&
-        uravelPassage(a,0)===null && uravelPassage(a,1)==='Upstream' &&
-        uravelPassage(b,0)==='Downstream' && uravelPassage(b,1)===null
+      for (const r of [uravelFerry,lowerUravel]){
+        const a=playerPlan('Sahraket',r.from,'ferry'), b=playerPlan(r.from,'Sahraket','ferry')
+        if(!(a.path[1]===r.to && b.path.at(-2)===r.to &&
+          uravelPassage(a,0)===null && uravelPassage(a,1)==='Upstream' &&
+          uravelPassage(b,0)==='Downstream' && uravelPassage(b,1)===null))return false
+      }
+      return true
     }""")
 
 
 def sail(page, dest):
     js = page.evaluate
-    js("setTab('route')")
+    js("Object.assign(state,{hunger:0,thirst:0,fatigue:0,health:100});setTab('route')")
     page.click(f'[data-river-ferry="{dest}"]')
     expect(page.locator("#destSelect")).to_have_value(dest)
     expect(page.locator("#routeInfo")).to_contain_text("Uravel River Ferry")
-    assert js("el('travelMode').value==='line-'+ROUTES.indexOf(uravelFerry)")
+    assert js("""() => {
+        const r=ROUTES[Number(el('travelMode').value.slice(5))]
+        return uravelLines.includes(r) && [r.from,r.to].includes(el('destSelect').value)
+    }""")
     tickets = js("state.tickets.ferry")
     page.click("#travelBtn")
     assert js("isUravelCrossing(state.travel)")
@@ -98,16 +113,20 @@ def test_uravel():
             page.wait_for_function("mapLoaded && !document.body.dataset.surface && ReliefMap.active()")
             check_channel(page)
             js = page.evaluate
-            js("House.prefs.noArrival=true;state.cash=5000;state.tickets.ferry=3;refresh()")
+            js("House.prefs.noArrival=true;state.cash=5000;state.tickets.ferry=8;refresh()")
             sail(page, "Serevash")
             sail(page, "Urdavel")
+            for dest in ["Neshavur", "Serevash", "Neshavur", "Urdavel", "Neshavur"]:
+                sail(page, dest)
             js("Shipyard.show()")
             expect(page.locator("#shipyard")).to_contain_text("River port")
             page.once("dialog", lambda d: d.accept())
             page.locator("#shipyard button").filter(has_text="Buy ·").first.click()
             page.select_option("#shipyard [aria-label='Destination port']", "Serevash")
             expect(page.locator("#shipyard")).to_contain_text("Uravel River Ferry")
-            assert js("state.vessel.port==='Urdavel'")
+            assert js("state.vessel.port==='Neshavur'")
+            page.select_option("#shipyard [aria-label='Destination port']", "Urdavel")
+            expect(page.locator("#shipyard")).to_contain_text("Uravel River Ferry")
             assert not errors, errors
             browser.close()
         finally:

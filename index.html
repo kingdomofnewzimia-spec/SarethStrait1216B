@@ -1206,26 +1206,33 @@ const uravelFerry={
   [932.5,973.35],[934.62,975.5],[936.28,977.5],[938.09,980.5],[939.89,983.33],[941,987]
  ]
 };
-ROUTES.push(uravelFerry);
+// Neshavur's quay lies on the existing river just north of the town.
+// Keep the through service and its line number for saved itineraries.
+const neshavurQuay=uravelFerry.channel.findIndex(([x,y])=>x===314.17&&y===833.47);
+const upperUravel={...uravelFerry,key:'F23',to:'Neshavur',channel:uravelFerry.channel.slice(0,neshavurQuay+1)};
+const lowerUravel={...uravelFerry,key:'F24',from:'Neshavur',channel:uravelFerry.channel.slice(neshavurQuay)};
+const uravelLines=[uravelFerry,upperUravel,lowerUravel];
+ROUTES.push(...uravelLines);
 function isUravelCrossing(route){
- if(route?.legs?.length!==1||route.legs[0].mode!=='ferry'||route.path?.length!==2)return false;
- const [a,b]=route.path;
- return (a===uravelFerry.from&&b===uravelFerry.to)||(a===uravelFerry.to&&b===uravelFerry.from);
+ if(route?.legs?.length!==1||route.legs[0].mode!=='ferry'||!route.path?.length)return false;
+ const a=route.path[0],b=route.path.at(-1);
+ return uravelLines.some(r=>(a===r.from&&b===r.to)||(a===r.to&&b===r.from));
 }
-// Adjacent ferry lines can share a ticket. Count just the river portion
-// of such a leg, so coastal conditions resume once the pilot leaves.
+// A continuous ferry leg can extend past Serevash into coastal waters.
+// Check Urdavel first so the upper reach works in both directions.
 function uravelPassage(tr,t){
- if(!tr?.legs?.length||!tr.path?.includes(uravelFerry.from))return null;
+ if(!tr?.legs?.length||!(tr.path?.includes('Urdavel')||tr.path?.includes('Neshavur')))return null;
  const {leg,fraction}=passagePart(tr,t);
  if(leg.mode!=='ferry'||!leg.points?.length)return null;
- const port=cityByName.get(uravelFerry.from);
- const atPort=p=>p[0]===port.x&&p[1]===port.y;
- const upstream=atPort(leg.points.at(-1));
- if(!upstream&&!atPort(leg.points[0]))return null;
- const distance=ferryChannels.get(uravelFerry.from+'|'+uravelFerry.to).routeKm;
- const fromPort=(upstream?1-fraction:fraction)*leg.km;
- if(fromPort>distance+.001)return null;
- return upstream?'Upstream':'Downstream';
+ for(const river of [uravelFerry,lowerUravel]){
+  const [x,y]=river.channel[0],atPort=p=>p[0]===x&&p[1]===y;
+  const upstream=atPort(leg.points.at(-1));
+  if(!upstream&&!atPort(leg.points[0]))continue;
+  const distance=ferryChannels.get(river.from+'|'+river.to).routeKm;
+  if((upstream?1-fraction:fraction)*leg.km>distance+.001)return null;
+  return upstream?'Upstream':'Downstream';
+ }
+ return null;
 }
 
 const GOODS=[
@@ -3269,16 +3276,20 @@ const phase=t<.33?0:t<.75?1:2;
 if(phase===1&&tr.letterReminder)return tr.letterReminder;
 if(phase===1&&tr.roadTalk)return tr.roadTalk;
 if(isUravelCrossing(tr)){
- if(tr.path[0]===uravelFerry.from)return [
-  'The pilot calls the depth from the flood post at Urdavel. A deckhand casts off the last line.',
-  'Stone gives way to reeds. At each bend the pilot keeps to the dark water below the outer bank.',
-  'Gulls wheel over the last bend. Beyond the mooring posts of Serevash, the strait opens out.'
- ][phase];
- return [
-  'A river pilot boards at Serevash. The packet turns inland against the current.',
-  'The crew takes soundings as the channel narrows below the foothills of the Torskel Range.',
-  'The bridge keeper rings a bell. Beside the landing at Urdavel, old flood marks climb the river post.'
- ][phase];
+ const from=tr.path[0],to=tr.path.at(-1);
+ if(phase===0){
+  if(from==='Neshavur')return 'Porters bring the last glass crates down from Neshavur. The pilot pushes off from the north quay.';
+  if(from==='Urdavel')return 'The pilot calls the depth from the flood post at Urdavel. A deckhand casts off the last line.';
+  return 'A river pilot boards at Serevash. The packet turns inland against the current.';
+ }
+ if(phase===2){
+  if(to==='Neshavur')return 'The bell at Neshavur answers the whistle. Glassworkers wait beside the landing with straw and empty crates.';
+  if(to==='Urdavel')return 'The bridge keeper rings a bell. Beside the landing at Urdavel, old flood marks climb the river post.';
+  return 'Gulls wheel over the last bend. Beyond the mooring posts of Serevash, the strait opens out.';
+ }
+ return uravelPassage(tr,t)==='Upstream'?
+  'The crew takes soundings as the channel narrows below the foothills of the Torskel Range.':
+  'Stone gives way to reeds. At each bend the pilot keeps to the dark water below the outer bank.';
 }
 if(isDeltaCrossing(tr)){
  if(tr.to===meruvetFerry.from){
@@ -6701,12 +6712,13 @@ if(window.Offshore){
 }
 const shortcuts=el('routeShortcuts');
   shortcuts.replaceChildren();
-if(!state.travel&&[uravelFerry.from,uravelFerry.to].includes(state.location)&&!window.Strait?.blocked(uravelFerry)){
- const dest=state.location===uravelFerry.from?uravelFerry.to:uravelFerry.from;
+if(!state.travel)for(const river of uravelLines){
+ if((river.from!==state.location&&river.to!==state.location)||window.Strait?.blocked(river))continue;
+ const dest=state.location===river.from?river.to:river.from;
  const button=document.createElement('button');
  button.type='button';button.textContent='River ferry to '+dest;
  button.dataset.riverFerry=dest;
- button.onclick=()=>planOrder({dest},'line-'+ROUTES.indexOf(uravelFerry));
+ button.onclick=()=>planOrder({dest},'line-'+ROUTES.indexOf(river));
  shortcuts.append(button);
 }
 if(!state.travel&&activeStops().length>1)for(const dest of activeStops()){
@@ -6722,7 +6734,7 @@ const group=document.createElement('optgroup');group.label='Take a specific loca
     ROUTES.forEach((r,index)=>{
 if(r.from!==state.location&&r.to!==state.location)return;
 if(window.Strait?.blocked(r))return;const other=r.from===state.location?r.to:r.from;
-      group.append(new Option(r===uravelFerry?'River ferry to '+other:(r===meruvetFerry?'Delta ferry':modeLabel(r.type))+' to '+other+' · '+Math.round(legKm(sailingLeg(cityByName.get(r.from),cityByName.get(r.to),r.type)))+' km','line-'+index));
+      group.append(new Option(uravelLines.includes(r)?'River ferry to '+other:(r===meruvetFerry?'Delta ferry':modeLabel(r.type))+' to '+other+' · '+Math.round(legKm(sailingLeg(cityByName.get(r.from),cityByName.get(r.to),r.type)))+' km','line-'+index));
 });
     picker.append(group);picker.dataset.port=state.location;
 if(!picker.value)picker.value='direct';
@@ -9714,7 +9726,8 @@ const VML_ROUTE_ATLAS=[
 ['Vardek','Sarnvik','highway',410,.33,'Cold-road'],['Sarnvik','Eldavik','highway',360,.35,'Northern timber road'],['Sarnvik','Veyrath','railroad',890,.29,'Northern return rail'],['Vardek','Tavrash','highway',540,.36,'Steppe road'],['Tavrash','Avrathis','highway',650,.33,'Steppe-to-market road'],
 ['Veyrath','Opal Pier Warehouses','ferry',710,.30,'Port utility ferry'],['Opal Pier Warehouses','Merethra','ferry',460,.26,'Utility ferry'],['Opal Pier Warehouses','Sathrion','ferry',940,.36,'Long-haul ferry'],['Veyrath','Serath Terminal','ferry',190,.14,'Terminal shuttle'],['Serath Terminal','Sathrion','ferry',780,.31,'Container ferry'],['Serath Terminal','Merethra','ferry',260,.18,'Terminal ferry'],
 ['Selkavun','Nemerethi Tribes','highway',360,.39,'Nemerethi meadow road'],['Selkavun','Veyrath','ferry',520,.30,'Lake Telvar night ferry'],['Nemerethi Tribes','Velistra','highway',640,.38,'Nemerethi caravan road'],['Nemerethi Tribes','Avrathis','highway',780,.40,'Long meadow road'],
-['Veyrath','Ossakara Compact Desk','ferry',1320,.36,'Foreign desk sea-lane'],['Veyrath','Veldrask Desk','ferry',980,.34,'Foreign desk sea-lane'],['Sathrion','Ossakara Compact Desk','ferry',1420,.38,'Foreign desk sea-lane'],['Veyrath','Sareth Compliance Exchange','highway',60,.08,'Administrative route'],['Charter Port Customs Yard','Serath Terminal','highway',24,.06,'Port shuttle'],['Charter Port Customs Yard','Sareth Compliance Exchange','highway',18,.05,'Administrative route'],['Zemraya','Serath Terminal','ferry',740,.44,'Customs recovery route'],['Temrakh','Sareth Compliance Exchange','highway',820,.45,'Compliance route'],['Hazrevet','Charter Port Customs Yard','railroad',1640,.37,'Inspection return rail'],['Meruvet','Votive Treasury Mission Yard','highway',44,.12,'Mission-yard shuttle'],['Sahraket','Votive Treasury Mission Yard','highway',52,.13,'Mission-yard shuttle']
+['Veyrath','Ossakara Compact Desk','ferry',1320,.36,'Foreign desk sea-lane'],['Veyrath','Veldrask Desk','ferry',980,.34,'Foreign desk sea-lane'],['Sathrion','Ossakara Compact Desk','ferry',1420,.38,'Foreign desk sea-lane'],['Veyrath','Sareth Compliance Exchange','highway',60,.08,'Administrative route'],['Charter Port Customs Yard','Serath Terminal','highway',24,.06,'Port shuttle'],['Charter Port Customs Yard','Sareth Compliance Exchange','highway',18,.05,'Administrative route'],['Zemraya','Serath Terminal','ferry',740,.44,'Customs recovery route'],['Temrakh','Sareth Compliance Exchange','highway',820,.45,'Compliance route'],['Hazrevet','Charter Port Customs Yard','railroad',1640,.37,'Inspection return rail'],['Meruvet','Votive Treasury Mission Yard','highway',44,.12,'Mission-yard shuttle'],['Sahraket','Votive Treasury Mission Yard','highway',52,.13,'Mission-yard shuttle'],
+...[upperUravel,lowerUravel].map(r=>[r.from,r.to,r.type,Math.round(legKm(sailingLeg(cityByName.get(r.from),cityByName.get(r.to),r.type))),.22,r.service])
 ].map((r,i)=>({from:r[0],to:r[1],mode:r[2],km:r[3],risk:r[4],corridor:r[5],index:i})).filter(r=>r.mode!=='skybridge'||(SKYBRIDGE_PORTS.has(r.from)&&SKYBRIDGE_PORTS.has(r.to)));
 window.VML_CARGO_ATLAS=VML_CARGO_ATLAS; window.VML_ROUTE_ATLAS=VML_ROUTE_ATLAS;
 
@@ -13072,7 +13085,9 @@ if(!book.open)book.showModal();
 queueMicrotask(()=>window.Academy?.inYard());
 const close=button('Close',()=>book.close());close.style.float='right';
 node('small','SARETH  /  PORT REGISTER');node('h2',here);node('p','Purse · '+money(state.cash)+'   /   Wanted '+outlawRecord().wanted+'/5');
-if(here===uravelFerry.from)node('p','River port · The Uravel River Ferry runs downstream to Serevash, where it meets the coastal lines.');
+if(here==='Urdavel')node('p','River port · Take the Uravel River Ferry to Neshavur or travel through to Serevash for the coastal lines.');
+if(here==='Neshavur')node('p','River port · The Uravel River Ferry runs upstream to Urdavel and downstream to Serevash for the coastal lines.');
+if(here==='Serevash')node('p','The Uravel River Ferry runs upstream to Neshavur and Urdavel.');
 function transact(text,fn){
 if(!book.open||state.travel||here!==state.location||state.vessel!==v)return;
 fn();addLog(text,'travel');flushLedger();refresh();show()
