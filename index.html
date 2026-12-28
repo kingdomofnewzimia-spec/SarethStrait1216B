@@ -1031,7 +1031,7 @@ return galleryURLs[index]=URL.createObjectURL(new Blob([bytes],{type:data.slice(
 <section class="page tabPage hidden" id="tab-stable"><h2>Licensed Stables</h2><p>Compare mounts and prices before buying. Some cities have no licensed stable.</p><div id="stableBoard"><div class="note">Opening the stable register…</div></div></section>
 <section class="page tabPage hidden" id="tab-cup"></section>
 <section class="page tabPage hidden" id="tab-orath"></section>
-<section class="page tabPage hidden" id="tab-lore"><h2>Lore Atlas</h2><button class="orEntry" type="button" onclick="CupBook.open(1,0)">Local customs</button><button class="orEntry" type="button" onclick="CupBook.open(2,0)">Observances</button><p>Look up a place, a house or a custom you met on the road. Your chronicle gathers the chapters you have completed.</p><div class="grid2"><label class="field">Search the atlas<input id="loreSearch" type="search" placeholder="City, person or subject"></label><label class="field">Subject<select id="loreGroup"></select></label></div><button id="loreHere" type="button">Read about this city</button><div class="row"><button id="lorePrev" type="button">Previous</button><span id="loreCount" role="status"></span><button id="loreNext" type="button">Next</button></div><div class="waybook" id="loreResults"></div></section><section class="page tabPage hidden" id="tab-route"><h2>Plan a journey</h2><div id="campPlan"><button type="button" id="campRoute" onclick="Waycamp.enter()">Camp supplies &amp; upgrades</button><label><input id="campMidway" type="checkbox"> Pause halfway to camp</label></div><button type="button" onclick="Shipyard.show()">Shipyard · buy, upgrade or sail</button><label class="checkline"><input type="checkbox" data-flights> Show Skybridge routes · gold dashes</label><button type="button" id="viewItinerary" onclick="selectChartCity(state.travel?.to||el('destSelect').value);setTab('minimap')">View itinerary on mini-map</button><details id="soundings"><summary>Deep-water passages</summary><section></section></details><div id="routeShortcuts" class="routeShortcuts"></div><details><summary>How routes and travel times work</summary><p>Choose a destination. The shortest journey follows the fewest kilometres of mapped road, rail and ferry routes. Choose the fastest journey when an earlier arrival matters more than distance. Road estimates include time to rest and feed the animals. Rail and ferry estimates include stops. Select Start journey when you are ready to leave.</p></details><div class="grid2"><label class="field"><span>Mode</span><select id="travelMode"><option value="direct" selected>Shortest route</option><option value="fastest">Fastest route</option><option value="highway">Cart road</option><option value="camel">Camel train</option><option value="railroad">Rail freight</option><option value="ferry">Ferry freight</option><option value="deep">Deep water</option><option value="skybridge">Sky Bridge crate</option></select></label><label class="field"><span>Destination</span><select id="destSelect"></select></label></div><div id="fleetPreview"></div><div id="routeInfo" class="note">Choose a route.</div><button id="travelBtn" class="wide" style="margin-top:8px">Start journey</button><details id="fleetAlbum" ontoggle="if(this.open)Shipyard.album()"><summary>Fleet album · ships, airships and trains</summary></details><details class="waybook" id="outlawBook"><summary>Outlaw &amp; piracy</summary><label><input type="checkbox" id="seekOutlaw"> Enable outlaw jobs &amp; piracy</label><p>Choose before departure. Open City services for local jobs, or Outlaw jobs in the travel panel for the current leg. Ferry jobs include piracy. Turning this off leaves existing warrants in force. Anyone can encounter travelers asking for help. You can always pass.</p><strong id="outlawStanding"></strong><p id="outlawNotice"></p><p id="nextOrder"></p>
+<section class="page tabPage hidden" id="tab-lore"><h2>Lore Atlas</h2><button class="orEntry" type="button" onclick="CupBook.open(1,0)">Local customs</button><button class="orEntry" type="button" onclick="CupBook.open(2,0)">Observances</button><p>Look up a place, a house or a custom you met on the road. Your chronicle gathers the chapters you have completed.</p><div class="grid2"><label class="field">Search the atlas<input id="loreSearch" type="search" placeholder="City, person or subject"></label><label class="field">Subject<select id="loreGroup"></select></label></div><button id="loreHere" type="button">Read about this city</button><div class="row"><button id="lorePrev" type="button">Previous</button><span id="loreCount" role="status"></span><button id="loreNext" type="button">Next</button></div><div class="waybook" id="loreResults"></div></section><section class="page tabPage hidden" id="tab-route"><h2>Plan a journey</h2><div id="campPlan"><button type="button" id="campRoute" onclick="Waycamp.enter()">Camp supplies &amp; upgrades</button><label><input id="campMidway" type="checkbox"> Pause halfway to camp</label></div><button type="button" onclick="Shipyard.show()">Shipyard · buy, upgrade or sail</button><label class="checkline"><input type="checkbox" data-flights> Show Skybridge routes · gold dashes</label><button type="button" id="viewItinerary" onclick="selectChartCity(state.travel?.to||el('destSelect').value);setTab('minimap')">View itinerary on mini-map</button><details id="soundings"><summary>Deep-water passages</summary><section></section></details><div id="routeShortcuts" class="routeShortcuts"></div><details><summary>How routes and travel times work</summary><p>Choose a destination. The shortest journey follows the fewest kilometres of mapped road, rail and ferry routes. Choose the fastest journey when an earlier arrival matters more than distance. Road estimates include time to rest and feed the animals. Rail and ferry estimates include stops. Select Start journey when you are ready to leave.</p></details><div class="grid2"><label class="field"><span>Mode</span><select id="travelMode"><option value="direct" selected>Shortest route</option><option value="fastest">Fastest route</option><option value="highway">Cart road</option><option value="camel">Camel train</option><option value="railroad">Rail freight</option><option value="ferry">Public ferry</option><option value="deep">Deep water</option><option value="skybridge">Sky Bridge crate</option></select></label><label class="field"><span>Destination</span><select id="destSelect"></select></label></div><div id="fleetPreview"></div><div id="routeInfo" class="note">Choose a route.</div><button id="travelBtn" class="wide" style="margin-top:8px">Start journey</button><details id="fleetAlbum" ontoggle="if(this.open)Shipyard.album()"><summary>Fleet album · ships, airships and trains</summary></details><details class="waybook" id="outlawBook"><summary>Outlaw &amp; piracy</summary><label><input type="checkbox" id="seekOutlaw"> Enable outlaw jobs &amp; piracy</label><p>Choose before departure. Open City services for local jobs, or Outlaw jobs in the travel panel for the current leg. Ferry jobs include piracy. Turning this off leaves existing warrants in force. Anyone can encounter travelers asking for help. You can always pass.</p><strong id="outlawStanding"></strong><p id="outlawNotice"></p><p id="nextOrder"></p>
 <details id="courtRules"><summary>Port court · repeat arrests</summary>
 <p>Arrests follow you across the Strait. Each costs four regional standing. Clearing a warrant leaves your arrest record intact. Citations and successful escapes do not count.</p>
 <ol>
@@ -6703,6 +6703,23 @@ const ahead=displayedElevationMetersAtPoint(travelPointAtProgress(Math.min(1,t+.
 function activeStops(){
 return [...new Set(state.contracts.filter(c=>c.accepted&&!c.done&&c.dest!==state.location).map(c=>c.dest))];
 }
+// Use the same public departures at the quay, on the map and in town.
+// The counter only quotes a trip. A private vessel is never required.
+function ferryDepartures(){
+ if(!state||state.travel||!cityServices.get(state.location)?.has('ferry'))return [];
+ const local=ROUTES.filter(r=>r.type==='ferry'&&(r.from===state.location||r.to===state.location)&&!window.Strait?.blocked(r));
+ return local.map(r=>r.from===state.location?r.to:r.from);
+}
+function openFerries(preferred){
+ if(state.travel||checkMerchantCondition())return;
+ if(state.outlaw?.custody)return actionUnavailable('Resolve your arrest before boarding.');
+ const ports=ferryDepartures();
+ if(!ports.length)return actionUnavailable('No public ferry departs from this town.');
+ const dest=[preferred,state.chartDestination,...activeStops()].find(n=>n&&playerPlan(state.location,n,'ferry'))||ports[0];
+ // A previous cargo order can preselect a road on entering Route.
+ // Keep the full ferry destination list available for onward journeys.
+ planOrder({dest},'ferry');
+}
 function renderRoutes(){
 if(window.Offshore){
  Offshore.register()
@@ -6716,7 +6733,12 @@ if(!state.travel)for(const river of uravelLines){
  if((river.from!==state.location&&river.to!==state.location)||window.Strait?.blocked(river))continue;
  const dest=state.location===river.from?river.to:river.from;
  const button=document.createElement('button');
- button.type='button';button.textContent='River ferry to '+dest;
+ if(!shortcuts.childElementCount){
+  const title=document.createElement('strong');
+  title.className='quayTitle';title.textContent=state.location+' · Public ferries';
+  shortcuts.append(title);
+ }
+ button.type='button';button.textContent='Ferry to '+dest;
  button.dataset.riverFerry=dest;
  button.onclick=()=>planOrder({dest},'line-'+ROUTES.indexOf(river));
  shortcuts.append(button);
@@ -6801,6 +6823,10 @@ const b=e.target.closest('button[data-line][data-stop]');if(b)openConnection(b.d
 const ticketPrices={railroad:18,ferry:12,skybridge:40};
 function updateRouteInfo(){
   fillRouteInfo();
+  const ferryOnly=el('travelMode').value==='ferry'||uravelLines.includes(ROUTES[Number(el('travelMode').value.slice(5))]);
+  for(const b of el('routeShortcuts').querySelectorAll('[data-river-ferry]')){
+   b.setAttribute('aria-pressed',String(!!ferryOnly&&b.dataset.riverFerry===el('destSelect').value));
+  }
   window.PlayerView?.passage();
 }
 function fillRouteInfo(){window.compareFares?.();if(activeTab==='route')window.House?.headerView();const mode=el('travelMode').value,d=el('destSelect').value;el('travelBtn').disabled=!!state.travel||!d
@@ -7425,6 +7451,8 @@ const p=state.outlaw?.patrol;if(p)token(p.tr?servicePosition(p.tr,now):cityByNam
 }
 function renderServices(){
 if(activeTab!=='services')return;
+const dock=el('serviceFerries');
+if(dock)dock.hidden=!ferryDepartures().length;
 const f=houseCrews(),picker=el('crewTeam'),dest=el('crewDest');
  el('crewHire').disabled=!!state.travel||state.cash<120;
  el('crewHire').textContent='Hire in '+state.location+' · 60 sel';
@@ -12308,7 +12336,7 @@ function portPage(){
  const artisan=n+' '+special
  const booth=t.stall===day(),pledged=t.celebrated===cycleId
  const s=skyReport(c)
- return columns(card(label(E(region(c))+' • '+E(s.name),E(n)),`<div class="placeView">${crop(n)}${t.invest?picture([49,54,6,51][Math.min(3,t.invest)],placeRank(t)):''}</div>`+
+ return columns(card(label(E(region(c))+' • '+E(s.name),E(n)),(ferryDepartures().length?fields(B('Public ferries',()=>{book.close();openFerries()})):'')+`<div class="placeView">${crop(n)}${t.invest?picture([49,54,6,51][Math.min(3,t.invest)],placeRank(t)):''}</div>`+
   tip(E(plateNotes[n]||portScenes[n]?.[1]||region(c)))+pair('District',placeRank(t))+meter(t.invest,3)+tip(t.invest===3?'The completed guild district hosts a permanent stall.':'Each stage restores local standing. A covered market returns '+M(3)+' every four days and a guild district doubles stall orders.')+
   fields(t.invest<3?spend(['Raise stalls','Roof the market','Build a guild court'][t.invest],30+t.invest*20,()=>{
    t.invest++;t.balance+=4;data().regions[c.region]=(data().regions[c.region]||0)+1
@@ -13088,6 +13116,11 @@ node('small','SARETH  /  PORT REGISTER');node('h2',here);node('p','Purse · '+mo
 if(here==='Urdavel')node('p','River port · Take the Uravel River Ferry to Neshavur or travel through to Serevash for the coastal lines.');
 if(here==='Neshavur')node('p','River port · The Uravel River Ferry runs upstream to Urdavel and downstream to Serevash for the coastal lines.');
 if(here==='Serevash')node('p','The Uravel River Ferry runs upstream to Neshavur and Urdavel.');
+if(port&&ferryDepartures().length){
+ const counter=button('Public ferries · Tickets & boarding',()=>{book.close();openFerries()});
+ counter.className='publicCounter';
+ node('small','Travel as a passenger with your cargo. No ship purchase required.');
+}
 function transact(text,fn){
 if(!book.open||state.travel||here!==state.location||state.vessel!==v)return;
 fn();addLog(text,'travel');flushLedger();refresh();show()
@@ -13403,7 +13436,7 @@ return {panel,begin,fight,allowed}
  function filter(){
  for(const b of grid.querySelectorAll('button')){
  const term=field.value.toLowerCase().trim();
- b.hidden=term?!b.dataset.terms.includes(term):['contracts','market','cargo','route'].includes(b.dataset.key);
+ b.hidden=(b.id==='menuFerries'&&!ferryDepartures().length)||(term?!b.dataset.terms.includes(term):['contracts','market','cargo','route'].includes(b.dataset.key));
  b.setAttribute('aria-current',b.dataset.key===activeTab?'page':'false')
  }
  for(const g of grid.children)g.hidden=!g.querySelector('button:not([hidden])');
@@ -14054,6 +14087,12 @@ html body.studio-edition #ledger#ledger #tab-route .fareGrid button{display:grid
 html body.studio-edition #ledger#ledger #tab-route .fareGrid button[aria-pressed=true]{background:#123c44;border-color:#10313c;color:#fff4da}
 #ledger .fareGrid button[aria-pressed=true] b{color:#fed797}
 #ledger #tab-route .routeShortcuts:empty{display:none}
+#ledger#ledger .quayTitle{width:100%;font:600 16px var(--display);color:#163f41}
+#ledger#ledger #routeShortcuts [data-river-ferry]{margin:0!important;flex:1 1 9em;min-width:0;white-space:normal;padding:8px 5px!important;border-color:#47716d!important}
+#ledger#ledger #routeShortcuts [aria-pressed=true],#ledger#ledger #serviceFerries,#shipyard .publicCounter{background:#15484b!important;color:#fff3cf!important}
+#ledger#ledger #serviceFerries{width:100%;margin:5px 0 9px}
+#ledger#ledger #serviceFerries[hidden],#ledger#ledger #menuFerries[hidden]{display:none!important}
+.spotlight footer button{min-width:0;white-space:normal;overflow-wrap:anywhere}
 html body.studio-edition #ledger#ledger #tab-route .passagePicks{display:grid;grid-template-columns:.95fr 1.25fr;gap:6px}
 #ledger .passagePicks .field,#ledger .passagePicks select{width:100%;min-width:0}
 html body.studio-edition #ledger#ledger #tab-route #routeInfo{border:1px solid #d2bd96;border-radius:4px;padding:13px;margin:9px 0 0;font:16px/1.4 var(--sans);background:#fffbef;color:#1d4142}
@@ -14360,8 +14399,8 @@ function world(){
   q('.spotQuote',pop).textContent=detail
   q('.spotClose',pop).onclick=()=>{look=null;pop.hidden=true;map.focus({preventScroll:true});repaint()}
   const action=(name,fn)=>{let b=tag('button','');b.textContent=name;b.onclick=()=>{camera.reset();fn();repaint()};q('footer',pop).append(b)}
-  if(home&&!travel){action('Local market',()=>setTab('market',0));action('City services',()=>setTab('services',0))}
-  else if(flight){action('Plan route',()=>{planOrder({dest:c.name},mode);ledger.scrollTop=0});action('View on atlas',()=>{selectChartCity(c.name);setTab('minimap',0)})}
+  if(home&&!travel){if(ferryDepartures().length)action('Ferries',()=>openFerries());action('Local market',()=>setTab('market',0));action('City services',()=>setTab('services',0))}
+  else if(flight){action('Plan route',()=>{planOrder({dest:c.name},mode);ledger.scrollTop=0});if(ferryDepartures().length&&playerPlan(state.location,c.name,'ferry'))action('By ferry',()=>openFerries(c.name));action('View on atlas',()=>{selectChartCity(c.name);setTab('minimap',0)})}
   else action('View on atlas',()=>{selectChartCity(c.name);setTab('minimap',0)})
   const r=map.getBoundingClientRect()
   pointAt(c.x,ReliefMap.project(c.x,c.y,view)+Math.min(r.height*.24,pop.offsetHeight*.52)*map.height/r.height/view.scale)
@@ -18982,11 +19021,13 @@ window.PlayerView=(()=>{
     ['Journey guide',()=>guide.click(),'tips mission case options tutorial story settings'],
     ['House',()=>house.click(),'assets family business save load ledgers property politics'],
     ['Visit town',()=>Strait.go('Ports'),'port inns settlement people places'],
+    ['Public ferries',()=>openFerries(),'ferry boat tickets boarding river port ship transport'],
     ['Keepsakes',()=>estateMenu(2),'magic gear equipment jewelry collector powers spells charms'],
     ['Morality',()=>setTab('morality'),'deeds choices character virtue reputation wanted consequences kindness town request'],
     ['Back',()=>$('folioBack').click(),'previous page']]){
    const b=btn(name,()=>{window.closePageIndex(false);fn()})
    b.dataset.terms=(name+' '+terms).toLowerCase()
+   if(name==='Public ferries')b.id='menuFerries';
    if(name==='Back'){
     b.id='playerBack'
     one(menu,'header').append(b)
@@ -19159,12 +19200,12 @@ window.PlayerView=(()=>{
   pass.hidden=!gap
   go.hidden=!!gap||!plan
   go.disabled=!plan||cost>state.cash||!!gap
-  label(go,'Start journey'+(quote?' · '+formatMoney(cost):''))
+  label(go,(plan&&plan.legs.length===1&&plan.legs[0].mode==='ferry'&&!plan.deep?'Board ferry':'Start journey')+(quote?' · '+formatMoney(cost):''))
   if(gap){
    const count=Object.entries(quote.tickets).reduce((sum,[k,n])=>sum+Math.max(0,n-(state.tickets[k]||0)),0)
    travelPrice.textContent='Fare '+formatMoney(cost)+' · Tickets '+formatMoney(gap)+' · '+count*15+' min at the counter'
    quickBuy.disabled=state.cash<gap+cost
-   label(quickBuy,'Buy '+count+' ticket'+(count>1?'s':'')+' · '+formatMoney(gap))
+   label(quickBuy,'Buy '+count+(count===1&&quote.tickets.ferry?' ferry ticket':' ticket'+(count>1?'s':''))+' · '+formatMoney(gap))
   }
   const text=one(root,'.runHeader b')
   if(text)text.title='Total including missing tickets'
@@ -19205,6 +19246,9 @@ window.PlayerView=(()=>{
   essentials.after(counter,home,papers)
   const tools=one($('tab-services'),'.pageTools'),where=fold('Explore town services')
   tools.before(where);where.append(tools)
+  const ferry=btn('Public ferries · Tickets & boarding',()=>openFerries())
+  ferry.id='serviceFerries';ferry.hidden=true
+  one($('tab-services'),'h2').after(ferry)
  }
  function manifest(){
   const cargo=$('tab-cargo'),tools=one(cargo,':scope>.actions'),intro=one(cargo,':scope>p')

@@ -53,6 +53,33 @@ def check_channel(page):
     }""")
 
 
+def check_public_counter(page):
+    js = page.evaluate
+    page.set_viewport_size({"width":375,"height":812})
+    js("state.tickets.ferry=0;refresh()")
+    cash = js("state.cash")
+    page.click("#pagesButton")
+    page.locator("#pageIndex").get_by_role("button", name="Public ferries", exact=True).click()
+    expect(page.locator("#travelMode")).to_have_value("ferry")
+    expect(page.locator(".quayTitle")).to_contain_text("Neshavur")
+    for dest in ["Urdavel", "Serevash"]:
+        expect(page.locator(f'[data-river-ferry="{dest}"]')).to_be_visible()
+    page.click("#pagesButton")
+    page.locator("#pageIndex").get_by_text("Visit town", exact=True).click()
+    page.locator("#registerBook").get_by_role("button", name="Public ferries", exact=True).click()
+    js("setTab('services')")
+    page.click("#serviceFerries")
+    js("Shipyard.show()")
+    page.click("#shipyard .publicCounter")
+    assert js("!state.vessel && !state.travel && state.cash") == cash
+    page.click('[data-river-ferry="Serevash"]')
+    expect(page.locator(".primaryFare")).to_contain_text("ferry ticket")
+    page.click(".primaryFare")
+    expect(page.locator("#travelBtn")).to_contain_text("Board ferry")
+    assert js("state.cash + ticketPrices.ferry") == cash
+    assert js("state.tickets.ferry===1 && !state.travel")
+
+
 def sail(page, dest):
     js = page.evaluate
     js("Object.assign(state,{hunger:0,thirst:0,fatigue:0,health:100});setTab('route')")
@@ -116,7 +143,12 @@ def test_uravel():
             js("House.prefs.noArrival=true;state.cash=5000;state.tickets.ferry=8;refresh()")
             sail(page, "Serevash")
             sail(page, "Urdavel")
-            for dest in ["Neshavur", "Serevash", "Neshavur", "Urdavel", "Neshavur"]:
+            sail(page, "Neshavur")
+            check_public_counter(page)
+            sail(page, "Serevash")
+            page.set_viewport_size({"width":1160,"height":790})
+            js("state.tickets.ferry=3;refresh()")
+            for dest in ["Neshavur", "Urdavel", "Neshavur"]:
                 sail(page, dest)
             js("Shipyard.show()")
             expect(page.locator("#shipyard")).to_contain_text("River port")
