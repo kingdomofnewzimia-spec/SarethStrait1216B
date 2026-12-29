@@ -1044,7 +1044,7 @@ return galleryURLs[index]=URL.createObjectURL(new Blob([bytes],{type:data.slice(
 <p>Each further arrest adds 10 days, 5 percentage points, 60 sel to the minimum and 5 more points of lost port standing. The limits are 60 days, 80%, 600 sel and 25 standing.</p>
 <p>Repeat arrests carry no bond. Levels four and five add one or two days within the 60-day limit. A favorable witness cuts 12 hours from the hearing included in the term. If the purse falls short, each unpaid 20 sel or part of it adds one day, up to 15 extra days. Serving the full term settles the balance.</p>
 <p>Contract freight and stored stock are protected. The calendar advances immediately, including deadlines, crew journeys and league events.</p></details><p>Underworld contacts pay 5 extra nira per reputation point, up to 6 sel. Port standing and league play still use your public reputation.</p><button type="button" id="outlawSettle">Pay 10 sel restitution · wanted −1</button></details><section class="waybook" id="waybook-route" aria-label="Journey stories" hidden></section><details class="waybook"><summary>Direct links from this city</summary><div id="linkList"></div></details><details class="waybook"><summary>Full route atlas</summary><div id="atlasList"></div></details></section>
-<section class="page tabPage hidden" id="tab-services"><h2>City services</h2><button class="orEntry" type="button" onclick="CupBook.open(1,0)">Local shrine</button><button type="button" class="orEntry" onclick="Orath.open(0)">Visit Orath</button><button type="button" onclick="House.show('Politics')">City council · politics</button><button type="button" onclick="Shipyard.show()">Shipyard · buy, upgrade or sail</button><button type="button" id="cityJobs" onclick="cityOutlaw()">Enable outlaw &amp; piracy</button> <button class="trainingEntry" type="button" onclick="estateMenu()">Homes, gear &amp; keepsakes</button> <button type="button" onclick="setTab('market')">Visit market</button> <button type="button" onclick="setTab('contracts')">Find contracts</button> <button type="button" onclick="setTab('account')">Tickets and recovery</button><section class="waybook" id="house-memory-services" hidden></section><h3>Hire and dispatch crew</h3><p>Hire at your current city. Dispatch any idle crew from its own city, even while you work elsewhere. After delivery, the crew travels back to meet you. If you move, they follow to your next stop. You can assign another job once you meet. Crews provide their own transport and hold. Your house receives 40% of delivery pay and the crew keeps the rest. A late delivery pays 65% before the split. You carry story evidence personally.</p><button type="button" id="crewHire" onclick="hireCityCrew()">Hire crew · 60 sel</button><div class="grid2"><label class="field">Available crew<select id="crewTeam"></select></label><label class="field">Freight contract<select id="crewDest"></select></label></div><p id="crewQuote"></p><button type="button" id="crewSend">Assign this contract</button><h3>Crew locations and delivery receipts</h3><p>Green C markers show your crews on the chart. A red H marks the pirate hunters.</p><div id="crewRuns"></div><h3>Reports from the watch</h3><p id="hunterNews"></p><p id="watchOrder"></p><button type="button" id="reviewSentences">Review court penalties</button></section><section class="page tabPage hidden" id="tab-minimap"><h2>Mini-map</h2><label class="checkline"><input type="checkbox" data-flights> Show Skybridge routes · gold dashes</label><label class="field">Destination<select id="miniTarget"></select></label><p id="miniSummary"></p><p id="miniPlan"></p><button type="button" id="miniBook">Review journey</button><canvas id="miniCanvas" width="840" height="672" style="display:block;width:100%;max-width:720px;height:auto;background:#14343c" role="img" aria-describedby="miniSummary"></canvas><p>● Your position · ◇ Destination · North is up<br>Orange roads · Gray rail · Blue ferries · Ivory itinerary</p></section><section class="page tabPage hidden" id="tab-contracts"><h2>Delivery jobs</h2><button type="button" class="orEntry" onclick="Orath.open(2)">Orathi missions</button><div class="termsRow"><details class="rates"><summary>Delivery terms</summary><p>Arrive by the end of the due day for full pay and 12 League points. Late deliveries pay 65% and cost 4 points. Each estimate assumes a separate trip leaving now.</p></details><details class="waybook"><summary>Choose a city commission</summary><p id="cityOrderProgress"></p><label class="field">Deliver to<select id="cityOrderDest"></select></label><div id="cityOrderPreview"></div></details></div><section class="waybook" id="house-memory-contracts" hidden></section><div id="contractList"></div><button id="refreshContracts" class="wide" style="margin-top:8px">Look for new delivery jobs</button></section>
+<section class="page tabPage hidden" id="tab-services"><h2>City services</h2><button class="orEntry" type="button" onclick="CupBook.open(1,0)">Local shrine</button><button type="button" class="orEntry" onclick="Orath.open(0)">Visit Orath</button><button type="button" onclick="House.show('Politics')">City council · politics</button><button type="button" onclick="Shipyard.show()">Shipyard · sailing & privateer contracts</button><button type="button" id="cityJobs" onclick="cityOutlaw()">Enable outlaw &amp; piracy</button> <button class="trainingEntry" type="button" onclick="estateMenu()">Homes, gear &amp; keepsakes</button> <button type="button" onclick="setTab('market')">Visit market</button> <button type="button" onclick="setTab('contracts')">Find contracts</button> <button type="button" onclick="setTab('account')">Tickets and recovery</button><section class="waybook" id="house-memory-services" hidden></section><h3>Hire and dispatch crew</h3><p>Hire at your current city. Dispatch any idle crew from its own city, even while you work elsewhere. After delivery, the crew travels back to meet you. If you move, they follow to your next stop. You can assign another job once you meet. Crews provide their own transport and hold. Your house receives 40% of delivery pay and the crew keeps the rest. A late delivery pays 65% before the split. You carry story evidence personally.</p><button type="button" id="crewHire" onclick="hireCityCrew()">Hire crew · 60 sel</button><div class="grid2"><label class="field">Available crew<select id="crewTeam"></select></label><label class="field">Freight contract<select id="crewDest"></select></label></div><p id="crewQuote"></p><button type="button" id="crewSend">Assign this contract</button><h3>Crew locations and delivery receipts</h3><p>Green C markers show your crews on the chart. A red H marks the pirate hunters.</p><div id="crewRuns"></div><h3>Reports from the watch</h3><p id="hunterNews"></p><p id="watchOrder"></p><button type="button" id="reviewSentences">Review court penalties</button></section><section class="page tabPage hidden" id="tab-minimap"><h2>Mini-map</h2><label class="checkline"><input type="checkbox" data-flights> Show Skybridge routes · gold dashes</label><label class="field">Destination<select id="miniTarget"></select></label><p id="miniSummary"></p><p id="miniPlan"></p><button type="button" id="miniBook">Review journey</button><canvas id="miniCanvas" width="840" height="672" style="display:block;width:100%;max-width:720px;height:auto;background:#14343c" role="img" aria-describedby="miniSummary"></canvas><p>● Your position · ◇ Destination · North is up<br>Orange roads · Gray rail · Blue ferries · Ivory itinerary</p></section><section class="page tabPage hidden" id="tab-contracts"><h2>Delivery jobs</h2><button type="button" class="orEntry" onclick="Orath.open(2)">Orathi missions</button><div class="termsRow"><details class="rates"><summary>Delivery terms</summary><p>Arrive by the end of the due day for full pay and 12 League points. Late deliveries pay 65% and cost 4 points. Each estimate assumes a separate trip leaving now.</p></details><details class="waybook"><summary>Choose a city commission</summary><p id="cityOrderProgress"></p><label class="field">Deliver to<select id="cityOrderDest"></select></label><div id="cityOrderPreview"></div></details></div><section class="waybook" id="house-memory-contracts" hidden></section><div id="contractList"></div><button id="refreshContracts" class="wide" style="margin-top:8px">Look for new delivery jobs</button></section>
 <section class="page tabPage hidden" id="tab-league"><button type="button" onclick="House.show('Politics')">Councils &amp; alliances</button><h2>Veyrath Merchant's League</h2><p>Your house competes with other merchants. Finish a delivery on time to earn 12 points. A late delivery costs 4 points.</p><details><summary>Why the Port publishes standings</summary><p>Any house may copy the board for a client choosing a carrier. Ward votes and household stipends follow the civic roll. Winning this division changes neither.</p></details><label class="field" for="leaguePace"><span>League difficulty</span><select id="leaguePace" aria-describedby="leaguePaceNote"><option value="apprentice">Apprentice</option><option value="contender" selected>Contender</option><option value="master">Guildmaster</option></select></label><p id="leaguePaceNote"></p><div id="leagueBoard"><div class="note">Loading the merchant rankings…</div></div></section>
 <section class="page tabPage hidden" id="tab-journal"><h2>Story Ledger & Travel Journal</h2><p>Read Your investigation to see what happened and where to go next. Open an earlier chapter to revisit your choice and its outcome.</p><section class="waybook" id="house-memory-journal" hidden></section><section class="waybook" id="caseJournal"></section><p id="outlawHistory" class="small"></p><section class="waybook" id="waybook-journal" aria-label="Journey stories" hidden></section><div class="note eveningNote"><b>Travel history:</b> Look up a journey, purchase or encounter below. Use the filter to show one kind of event, or search for a person or city.</div><div class="journalTools"><label class="field"><span>Filter</span><select id="journalFilter"><option value="all">All entries</option><option value="travel">Travel</option><option value="trade">Trade</option><option value="encounter">Encounters</option><option value="incident">Route incidents</option><option value="zodiac">Almanac</option><option value="romance">Romance</option><option value="scandal">Scandal</option><option value="spooky">Spooky</option></select></label><label class="field"><span>Search journal</span><input id="journalSearch" type="search" placeholder="city, person, route, omen, company…"></label></div><div id="storySummary" class="note">Gathering the story thus far…</div><div id="storyJournal" class="log"></div></section>
 <section class="page tabPage hidden" id="tab-zodiac"><h2>Thyravessan Pilot Almanac</h2><button class="orEntry" type="button" onclick="CupBook.open(2,0)">Festival calendar</button><button class="orEntry" type="button" onclick="CupBook.open(1,0)">Way of the Shared Cup</button><p>Pilots divide the year into fifteen watches. A patron gives each watch its sign. The countermark is the voice a pilot consults before trusting a good omen.</p><div id="zodiacNow" class="zodiacCard">Opening the almanac…</div><div class="actions"><button id="consultZodiac">Read today’s harbor sign</button><button id="castTetragrams">Read two pilot marks</button></div><div id="zodiacReading" class="note">The almanac keeper has left today’s page open for your reading.</div><h2 style="margin-top:14px">Full Almanac</h2><div id="zodiacList"></div></section>
@@ -6742,7 +6742,7 @@ for(const mode of new Set([tr.mode,...(tr.legs||[]).map(leg=>leg.mode)])){
 for(const phase of [0,.5,1])lines.add(passageLine({...tr,mode},phase));
 }
 for(const text of lines){const span=document.createElement('span');span.textContent=text;reserves.append(span);}
-    show('travelStatusTitle',tr.from+' → '+tr.to);
+    show('travelStatusTitle',tr.opportunity?.letter&&!tr.opportunity.resolved?'Privateer · '+tr.opportunity.letter.target+' → '+tr.to:tr.from+' → '+tr.to);
 }
   box.classList.add('show');
   show('travelStatusMode',tr.camped?'In camp · journey paused':(tr.ship||modeLabel(tr.mode))+' · '+tr.speed+' km/h · '+(window.PassageWorld?.currentWeather()?.name||skyReport(chartWeatherCity(pp),0,pp).name));
@@ -6949,7 +6949,7 @@ const price=ticketPrices[type],button=document.createElement('button');
 }
 }
 function travel(briefed=false){window.straitView?.reset();if(checkMerchantCondition())return;if(state.travel)return actionUnavailable('Already travelling.'); const own=briefed?.captain===true,mode=own?(briefed.deep?'deep':'ferry'):el('travelMode').value,d=own?briefed.to:el('destSelect').value;
-if(own&&(!state.vessel||state.vessel.port!==state.location||state.vessel.hull<15||d===state.location||![0,1,2].includes(briefed.kind)||briefed.kind===2&&!outlawRecord().enabled))return;
+if(own&&(!state.vessel||state.vessel.port!==state.location||state.vessel.hull<15||d===state.location||![0,1,2,3].includes(briefed.kind)||briefed.kind===3&&![0,1].includes(briefed.posting)||briefed.kind===2&&!outlawRecord().enabled))return;
 if(!d)return; const route=playerPlan(state.location,d,mode);if(!route)return actionUnavailable('No mapped route to that city.');
 const land=briefed?.landOrder===true;
 if(land&&(own||mode!==briefed.mode||d!==briefed.to||!LandWatch.allowed(route,briefed.n)||briefed.raid&&!outlawRecord().enabled))return;
@@ -6961,7 +6961,7 @@ if(state.cash<cost)return actionUnavailable('Not enough coin in the ledger for r
  state.cash-=cost;for(const [type,n] of Object.entries(tickets))state.tickets[type]-=n;
 if(pilotBriefing)addLog('The pilot checks the shoal marks before departure. Allow one extra hour for this passage.','travel');
 const animMs=visualAnimationMs(hrs); addLog(`Set out by ${own?'private ship':modeLabel(mode)} toward ${d}; ${Math.round(km)} km at ${speed} km/h, expenses ${formatMoney(cost)}. ${route.path.length>2?'Route: '+route.path.join(' → '):''}`,'travel'); if(!own&&quote.saved)addLog(Keepsakes.current().title+' · '+formatMoney(quote.saved)+' saved on passage to '+d+'.','good');
-const tr={guardAir:activeStops().length>0,deep:route.deep,campAhead:!!state.waycamp?.halfway,pilotBriefing,clockProgress:0,from:state.location,to:d,mode:route.legs[0].mode,legs:route.legs,km,path:route.path,pathKm:km,hrs,speed,start:performance.now(),animMs}; tr.opportunity=land?LandWatch.begin(tr,briefed):own?Shipyard.begin(tr,briefed.kind):passageOpportunity(tr); state.pendingTravelIncident=createTravelIncident({...tr,mode:route.legs.at(-1).mode});window.Strait?.depart(tr,cost,tickets);window.Academy?.stamp('sailed'); if(state.pendingTravelIncident?.orathArt)addLog('An Orathi household waits at the end of this journey.','travel'); else if(state.pendingTravelIncident)addLog(`<b>Risk registered:</b> the route office marks a ${(state.pendingTravelIncident.chance*100).toFixed(0)}% major-incident chance for ${state.location} → ${d}. A response may be required before arrival.`,'travel'); portEffects.stopAmbience();state.travel=tr;portEffects.play(({highway:'road',camel:'road',railroad:'rail',ferry:'ferry'})[tr.mode]); packLetters(tr); for(const [key,cost] of Object.entries(journeyCosts(hrs)))state[key]+=cost; refresh();flushLedger();}
+const tr={guardAir:activeStops().length>0,deep:route.deep,campAhead:!!state.waycamp?.halfway,pilotBriefing,clockProgress:0,from:state.location,to:d,mode:route.legs[0].mode,legs:route.legs,km,path:route.path,pathKm:km,hrs,speed,start:performance.now(),animMs}; tr.opportunity=land?LandWatch.begin(tr,briefed):own?Shipyard.begin(tr,briefed.kind,briefed.posting):passageOpportunity(tr); state.pendingTravelIncident=createTravelIncident({...tr,mode:route.legs.at(-1).mode});window.Strait?.depart(tr,cost,tickets);window.Academy?.stamp('sailed'); if(state.pendingTravelIncident?.orathArt)addLog('An Orathi household waits at the end of this journey.','travel'); else if(state.pendingTravelIncident)addLog(`<b>Risk registered:</b> the route office marks a ${(state.pendingTravelIncident.chance*100).toFixed(0)}% major-incident chance for ${state.location} → ${d}. A response may be required before arrival.`,'travel'); portEffects.stopAmbience();state.travel=tr;portEffects.play(({highway:'road',camel:'road',railroad:'rail',ferry:'ferry'})[tr.mode]); packLetters(tr); for(const [key,cost] of Object.entries(journeyCosts(hrs)))state[key]+=cost; refresh();flushLedger();}
 function arrive(){if(state.travel?.camped)return;if(checkMerchantCondition()||!state.travel)return; if(state.pendingTravelIncident&&!state.pendingTravelIncident.resolved){showTravelIncidentModal();return;} completeArrival();}
 function completeArrival(){if(state.travel?.camped)return;if(!state.travel)return;advancePassageClock(1);if(el('openPortDesk'))el('openPortDesk').disabled=false; const tr=state.travel; journeyBook();(state.knownPassages||={})[passageKey(tr)]=true;state.location=tr.to;if(window.straitView)window.straitView.arrived=true;if(tr.ship&&state.vessel)state.vessel.port=tr.to; state.travel=null;House.arrived();advanceHouseCrews(raceTime());portEffects.play('arrival');
 const arrivalMode=tr.legs?.at(-1)?.mode||tr.mode;
@@ -11009,6 +11009,7 @@ add('Trade and travel','Camping on a journey','The crew carries food, water and 
 add('Trade and travel','Hunting and gathering','Camp on the road or a camel trail and open Hunt. At sea and on the delta, open Fish. Scout first to spot wildlife and improve the odds nearby. Catches are more likely at dawn and dusk. Darkness and rough weather make them harder.','A catch fills up to two empty meal slots. Gather local plants for a meal or a dressing. Each activity becomes available again after 40 km of travel or on a new journey. Even a failed hunt costs time and effort.','Open Field notes in your camp or at the outfitter to read about your finds. Look for different plants, game and wildlife as the terrain changes.');
 add('Trade and travel','Bloodhunt','After the first cup of the Red Vigil, make camp on a road, a camel trail or a ship. Choose a Bloodhunt under Rest, Hunt or Fish.','Hunt an animal for a chance to feed without changing Wanted. Scouting and darkness improve your odds. Hunting a traveler guarantees feeding, but the watch adds one level of Wanted (up to five), alerts pirate hunters and takes any bond you posted.','Either choice costs two hours, even if the animal escapes. Travel another 40 km or start a new journey to hunt again. Feeding eases thirst and renews the gifts of Red wardens and Keepers of dusk. They can also drink a sealed flask without raising Wanted, even on a train or airship.');
 add('Trade and travel','Pirate hunter intel','While wanted, open Outlaw & piracy in Route, Reports from the watch in City services or Rest in camp. The informant tracks the red H for 24 hours or until the pursuit ends.','Reports give the patrol’s present leg, time to its destination and any new orders. Watch for a warning when their orders point to your next stop. Paying for information does not clear a warrant.');
+add('Trade and travel','Privateer contracts','Open Route → Shipyard with your ship in port and at least 15 hull. Choose a destination, open Privateer contracts and select a target. Sign to sail with a letter of marque from the Strait Admiralty. Outlaw play can stay off.','Force the named ship to surrender within six rounds. Your letter lists a separate bonus. You keep the capture fee even if you miss the bonus. Hull damage carries over.','The letter adds no Wanted level and expires after this encounter. It offers no protection against old warrants or other crimes. Raiding a freighter remains piracy.');
 window.Offshore?.atlasEntries(add);
 window.CupBook?.atlas(add);
 for(const z of ZODIAC_SIGNS)add('Beliefs and calendar',z.name,z.card+' · Days '+z.days.join('–')+' of the 183-day cycle.','The '+z.host.toLowerCase()+' keep this watch at the '+z.card.toLowerCase()+'. Its traditional patron is '+z.divine+'.',z.trade,z.omen,z.romance);
@@ -11737,6 +11738,7 @@ try{
 const raw=JSON.stringify(v);
 if(v?.vessel&&(![0,1,2].includes(v.vessel.type)||!cityByName.has(v.vessel.port)||!['runs','hull','raids','escorts'].every(k=>Number.isSafeInteger(v.vessel[k])&&v.vessel[k]>=0)||(v.vessel.fit!==undefined&&(!Number.isInteger(v.vessel.fit)||v.vessel.fit<0||v.vessel.fit>31))||v.vessel.hull>[60,90,125][v.vessel.type]+((v.vessel.fit&1)?20:0)))throw Error();
 if(v?.travel?.ship&&!v.vessel)throw Error();
+if(v?.privateer&&!['signed','won','paid','bonuses'].every(k=>Number.isSafeInteger(v.privateer[k])&&v.privateer[k]>=0))throw Error();
 if(v?.houseLife&&(!Array.isArray(v.houseLife.stars)||v.houseLife.stars.some(n=>!cityByName.has(n))||!Array.isArray(v.houseLife.history)||!v.houseLife.properties||!v.houseLife.deals||!v.houseLife.visits||!v.houseLife.honors||!v.houseLife.ties||!v.houseLife.regions||!v.houseLife.patrons||!Array.isArray(v.houseLife.values)||!Array.isArray(v.houseLife.seasons)||!Array.isArray(v.houseLife.news)))throw Error();
 if(!v||raw.length>4e6||!hasPlayableLedger(v)||!v.character||!v.view||!v.league?.player||!v.cargo||!Array.isArray(v.contracts)||!Array.isArray(v.log)||!['cash','health','rep','year','day','hour','fatigue','seed'].every(n=>Number.isFinite(v[n]))||!STRAIT_MONTHS.includes(v.month))throw Error();
 if(external)JSON.parse(raw,(k,x)=>{if(['__proto__','constructor','prototype'].includes(k)||/[<>]/.test(k)||typeof x==='string'&&(/</.test(x.replace(/<span class="companyText">|<\/span>/g,'').replace(/<\/?(?:b|i|br|strong|em|small|p|u)\s*\/?>/gi,''))||/javascript:|\bon\w+\s*=/i.test(x)))throw Error();return x});
@@ -12506,7 +12508,7 @@ function land(tr,receipt){
  if(rebate)post('Handling rebate',rebate,'Clerk')
  if(payout)entry('Freight to '+tr.to,payout,'Freight')
  const loss=Object.entries(st.holding).reduce((v,[id,num])=>v+Math.max(0,num-carry(id))*(st.costs[id]||0),0)
- const summary={from:tr.from,to:tr.to,survey:tr.survey,deep:tr.deep,date:dateText(),hrs:tr.hrs+(tr.campHours||0),km:Math.round(tr.km),fare:st.fare,tickets:st.tickets,payout,rebate,loss:Math.round(loss),extra:state.cash-st.balance+st.fare-payout-rebate-(st.fleet||0),resale:0,basis:0,unsold:{...state.cargo},costs:st.costs,items:receipt?.cargo||[],late:receipt?.late||0}
+ const summary={from:tr.from,to:tr.to,privateer:tr.opportunity?.letter?tr.opportunity.paid||0:0,survey:tr.survey,deep:tr.deep,date:dateText(),hrs:tr.hrs+(tr.campHours||0),km:Math.round(tr.km),fare:st.fare,tickets:st.tickets,payout,rebate,loss:Math.round(loss),extra:state.cash-st.balance+st.fare-payout-rebate-(st.fleet||0),resale:0,basis:0,unsold:{...state.cargo},costs:st.costs,items:receipt?.cargo||[],late:receipt?.late||0}
  logList(l.trips,summary,14);delete l.localBuy
  if(l.loop[0]===tr.to){
   l.loop.shift()
@@ -12519,7 +12521,7 @@ function land(tr,receipt){
 }
 const result=p=>Math.round(p.payout+p.rebate+p.extra-p.fare-p.tickets-p.loss+p.resale-p.basis)
 function receiptCard(p,i){
- return `<details class="reportCard" ${i===0?'open':''}><summary>${E(p.from)} → ${E(p.to)} &nbsp; ${signed(result(p))}</summary><div class="receiptView">${crop(p.to)}<div>${tip(E(p.date)+' · '+p.km+' km · '+formatHours(p.hrs))}${pair('Freight paid',M(p.payout))}${tip(E(p.items.join(' · '))+(p.late?' · '+p.late+' late':''))}${pair('Fare less rebate',signed(p.rebate-p.fare))}${pair('Tickets used at face value',signed(-p.tickets))}${pair('Other journey cash',signed(p.extra))}${pair('Stock lost at cost',signed(-p.loss))}${pair('Sales after arrival',M(p.resale))}${pair('Cost of stock sold',signed(-p.basis))}${pair('Estimated net',signed(result(p)))}</div></div></details>`
+ return `<details class="reportCard" ${i===0?'open':''}><summary>${E(p.from)} → ${E(p.to)} &nbsp; ${signed(result(p))}</summary><div class="receiptView">${crop(p.to)}<div>${tip(E(p.date)+' · '+p.km+' km · '+formatHours(p.hrs))}${pair('Freight paid',M(p.payout))}${tip(E(p.items.join(' · '))+(p.late?' · '+p.late+' late':''))}${pair('Fare less rebate',signed(p.rebate-p.fare))}${pair('Tickets used at face value',signed(-p.tickets))}${p.privateer?pair('Privateer prize',signed(p.privateer)):''}${pair('Other journey cash',signed(p.extra-(p.privateer||0)))}${pair('Stock lost at cost',signed(-p.loss))}${pair('Sales after arrival',M(p.resale))}${pair('Cost of stock sold',signed(-p.basis))}${pair('Estimated net',signed(result(p)))}</div></div></details>`
 }
 function accounts(){
  const l=ledger(),slots=l.cash.slice(0,40)
@@ -12843,6 +12845,18 @@ html body.studio-edition .vehicleCard>summary{display:flex;align-items:center;ga
 #shipyard select[hidden]{display:none!important}
 #shipyard select[aria-label="Sailing route"]{display:block;width:100%;margin:8px 0}
 
+#shipyard .marque{margin:14px 0;border:1px solid #ab905b;border-radius:5px;background:#fff9eb;overflow:hidden}
+#shipyard .marque summary{padding:12px 14px;cursor:pointer;color:#ffeac1;background:#143f42;font:700 19px/1.35 var(--serif)}
+#shipyard .marque summary span{float:right;font:600 13px/26px var(--sans);color:#f5cd82}
+#shipyard .marque>div{padding:clamp(10px,3vw,17px)}
+#shipyard .marque header{display:flex;align-items:center;gap:10px;margin-bottom:9px;font:700 21px/1.25 var(--serif)}
+#shipyard .marque header small{font-size:12px;letter-spacing:.06em;text-transform:uppercase}
+#shipyard .marque svg{width:46px;flex:none;color:#8b622a}
+#shipyard .marque .prizeTerms{display:grid;gap:4px;padding:10px 12px;background:#eee4cb;border-left:3px solid #ac7a33;margin:12px 0;font-size:16px}
+#shipyard .marque select{background:#fffefa}
+#shipyard .marque button{margin-bottom:10px}
+#shipyard .letterLink{background:#f9efd7;color:#184344}
+@media(max-width:400px){#shipyard .marque summary span{display:none}}
 #shipyard .refit section{padding:12px 0 3px}</style><script>// Optional charted passages. Do not put these tracks into the public
 // shortest-path graph or create destination nodes at the eastern hamlets.
 window.Offshore=(()=>{
@@ -13163,6 +13177,64 @@ function portrait(i,parent=book){
   })
  }
 function prize(kind,km,open=false){return Morality.award((kind===2?23:14)+Math.min(31,Math.floor(km/18))+(open&&kind===1?14:0),kind===2)}
+// One letter covers one interception. Signing starts the voyage and locks the terms.
+const commissions=[
+ ['The Salt Kite','A stolen pilot flag has led two grain boats onto the shoals. Seize the cutter and recover the flag.',0],
+ ['The Glass Eel','The crew carries forged stipend seals. Take the press before they throw it overboard.',1],
+ ['The Low Lantern','A false relief pennant has carried stolen medicine through three inspections. Recover the crates intact.',0],
+ ['The Ninth Bell','A signal boat has been selling convoy departures. Catch it before the next watch changes.',1],
+ ['The Pale Hook','The crew stripped the lamps from a ferry landing. Recover the lenses for the night crossing.',0],
+ ['The Ash Petrel','The watch has traced a missing customs ledger to this packet. Take her before the pages burn.',1]
+];
+const service=()=>state.privateer??={signed:0,won:0,paid:0,bonuses:0};
+const condition=c=>c.rush?'Win by the end of round 4':'Win without firing a salvo';
+function letter(route,index){
+ const key=[state.location,route.path.at(-1),route.deep||'channel',deliveryDate()].join('|');
+ const i=(Math.floor(randKey(key)*commissions.length)+service().signed+index)%commissions.length;
+ const [target,brief,rush]=commissions[i],heavy=index===1;
+ const fee=Morality.award(16+Math.min(28,Math.floor(route.km/20))+(heavy?9:0)+(Offshore.exposed(route,.5)?4:0));
+ return {target,brief,rush,heavy,fee,bonus:heavy?9:6}
+}
+function board(info,route,cost,sail){
+ const box=node('details','',info);box.className='marque';
+ const heading=node('summary','Privateer contracts',box);
+ node('span','2 posted',heading);
+ const panel=node('div','',box);
+ const head=node('header','',panel);
+ head.innerHTML='<svg aria-hidden="true" viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="24" cy="24" r="22"/><circle cx="24" cy="24" r="19" stroke-dasharray="1 4"/><circle cx="24" cy="12" r="3"/><path d="M24 15v22M16 19h16M11 26q2 9 13 11 11-2 13-11m-27 5 1-5 5 2m16 0 5-2 1 5"/></svg>';
+ const issuer=node('div','',head);
+ node('small','Strait Admiralty  ·  Letter of marque',issuer);
+ node('b',state.location+' → '+route.path.at(-1),issuer);
+ const list=node('select','',panel);list.setAttribute('aria-label','Privateer target');
+ const postings=[0,1].map(i=>letter(route,i));
+ postings.forEach((c,i)=>list.add(new Option(c.target+' · '+(c.heavy?'Armored':'Standard'),i)));
+ const terms=node('div','',panel);terms.setAttribute('aria-live','polite');
+ function draw(){
+  terms.replaceChildren();
+  const index=Number(list.value),c=postings[index];
+  node('p',c.brief,terms);
+  node('small',(c.heavy?'16–20 resolve · heavier return fire':'12–16 resolve')+' · 6 rounds',terms);
+  const pay=node('div','',terms);pay.className='prizeTerms';
+  node('b','Capture · '+money(c.fee)+' and +1 reputation',pay);
+  node('span',condition(c)+' for an extra '+money(c.bonus)+'.',pay);
+  node('p','No Wanted increase. The letter covers this target alone. Existing warrants still apply.',terms);
+  button('Sign & sail · pay '+money(cost)+' for stores',()=>{
+   if(book.contains(terms)&&Number(list.value)===index)sail(3,index)
+  },state.cash<cost,terms);
+ }
+ list.onchange=draw;draw();
+ const r=service();
+ node('small',r.signed?'Service record · '+r.won+' captures from '+r.signed+' contracts · '+r.bonuses+' bonuses · '+money(r.paid)+' earned':'Intercept halfway through the voyage. No payment if the target escapes.',panel);
+}
+function settle(e,turn){
+ const c=e.letter,r=service(),bonus=(c.rush?turn<=4:!e.fired)?c.bonus:0;
+ state.cash+=bonus;state.rep++;r.won++;r.paid+=e.prize+bonus;
+ if(bonus)r.bonuses++;
+ e.paid=e.prize+bonus;
+ e.end=c.target+' surrenders';
+ e.last='The Admiralty pays '+money(e.prize)+(bonus?' plus a '+money(bonus)+' bonus.':'. Bonus missed.')+' Reputation +1. The letter is closed.';
+ window.Strait?.entry(c.target,e.paid,'Privateering')
+}
 function show(wantedLane=''){
 if(state.travel)return toast('Open the shipyard after arrival.');
 if(state.conditionHold||state.outlaw?.custody||document.body.dataset.surface)return;
@@ -13179,6 +13251,12 @@ if(port&&ferryDepartures().length){
  counter.className='publicCounter';
  node('small','Travel as a passenger with your cargo. No ship purchase required.');
 }
+if(port&&v?.port===here&&v.hull>=15){
+ button('Privateer contracts · Letter of marque',()=>{
+  const box=book.querySelector('.marque');if(!box)return;
+  box.open=true;box.querySelector('summary').focus({preventScroll:true});box.scrollIntoView({block:'start'})
+ }).className='letterLink'
+}
 function transact(text,fn){
 if(!book.open||state.travel||here!==state.location||state.vessel!==v)return;
 fn();addLog(text,'travel');flushLedger();refresh();show()
@@ -13187,7 +13265,7 @@ if(v){
 const name=types[v.type][0],max=limit(v);portrait(v.type);
 node('h3',name+' · docked in '+v.port);
 const bar=node('meter','');bar.max=max;bar.low=max*.35;bar.high=max*.65;bar.optimum=max;bar.value=v.hull;bar.setAttribute('aria-label','Hull condition');
-node('p',(has(v,2)?'21 km/h (11.3 knots)':'18 km/h (9.7 knots)')+' passage speed · Crew strength '+strength(v)+' · Hull '+v.hull+'/'+max+' · '+v.runs+' voyages · '+v.escorts+' convoys saved · '+v.raids+' prizes');
+node('p',(has(v,2)?'21 km/h (11.3 knots)':'18 km/h (9.7 knots)')+' passage speed · Crew strength '+strength(v)+' · Hull '+v.hull+'/'+max+' · '+v.runs+' voyages · '+v.escorts+' convoys saved · '+v.raids+' pirate prizes');
 if(v.port!==here){
 node('p','Your crew is waiting in '+v.port+'. Return there to take command. Public ferries still run as usual.');
 button('Plan route to '+v.port,()=>{book.close();planOrder({dest:v.port},'direct')});return
@@ -13216,7 +13294,7 @@ function courses(prefer=false){
 }
 const info=node('section','');
 function preview(){
-info.replaceChildren();const to=dest.value,route=playerPlan(here,to,via.value);if(!route)return;
+const reopen=info.querySelector('.marque')?.open;info.replaceChildren();const to=dest.value,route=playerPlan(here,to,via.value);if(!route)return;
 if(isUravelCrossing(route))node('b',uravelFerry.service,info);
 const extra=Offshore.escort(route),open=extra>0
 if(route.deep)info.insertAdjacentHTML('beforeend',Offshore.card(route));
@@ -13226,12 +13304,13 @@ node('small','Public passage · '+money(quotePlan(route).cost)+' plus one ferry 
 if(route.path.length>2)node('small','Via '+route.path.slice(1,-1).join(' → '),info);
 info.insertAdjacentHTML('beforeend',journeyForecast(hours));
 if(state.cash<cost)node('p','You need '+money(cost-state.cash)+' more for stores.',info);
-function sail(kind){
+function sail(kind,posting){
 if(!book.open||state.vessel!==v||v.port!==state.location||state.travel||dest.value!==to||via.value!==(route.deep?'deep':'ferry')||state.cash<cost+(kind===1?extra:0)||kind===2&&!outlawRecord().enabled)return;
-book.close();selectChartCity(to);travel({captain:true,to,kind,deep:route.deep})
+book.close();selectChartCity(to);travel({captain:true,to,kind,posting,deep:route.deep})
 }
 button('Sail your ship · ordinary passage',()=>sail(0),state.cash<cost,info);
 node('p','Combat voyages pause halfway. Break the other crew’s resolve within six rounds. Damage persists. If your hull reaches zero, expect rescue and a six-hour delay. Your cargo stays aboard.',info);
+board(info,route,cost,sail);if(reopen)info.querySelector('.marque').open=true;
 if(open)node('p','Open-water escort · Extra coal and ammunition cost '+money(extra)+'. Raiders have 4 more resolve. Pressing costs 3 more hull, countering or regrouping costs 1 more.',info).className='openRate'
 button('Escort a convoy · '+(open?'pay '+money(cost+extra)+' total · ':'')+'win '+money(prize(1,route.km,open))+' and +'+(open?3:2)+' reputation · '+Morality.preview(10),()=>sail(1),state.cash<cost+extra,info);
 if(open&&state.cash<cost+extra)node('small','You need '+money(cost+extra-state.cash)+' more to provision an escort.',info)
@@ -13243,15 +13322,17 @@ button('Raid a freighter · prize '+money(prize(2,route.km)),()=>{if(confirm(ope
 dest.onchange=()=>courses(false)
 via.onchange=preview
 courses(!!pick||el('travelMode').value==='deep'&&el('destSelect').value===dest.value)
+if(wantedLane==='marque')book.querySelector('.letterLink')?.click()
 }
 button('Sell vessel · '+money(worth(v)),()=>{if(confirm('Sell the '+name+' for '+money(worth(v))+'?'))transact('Sold the '+name+'.',()=>{state.cash+=worth(v);delete state.vessel})})
 }else if(!port){
 const nearest=ports.map(to=>[to,playerPlan(here,to,'direct')?.km]).filter(x=>x[1]).sort((a,b)=>a[1]-b[1])[0];
 book.insertAdjacentHTML('beforeend',SarethArt.art('register',4,'Shipyard'));
-node('p','Ships are sold at ferry ports. Your own ship carries your freight without a ticket and lets you protect convoys or turn pirate.');
+node('p','Ships are sold at ferry ports. Your own ship carries your freight without a ticket and lets you take privateer contracts, protect convoys or turn pirate.');
 if(nearest)button('Plan a trip to '+nearest[0]+' · '+Math.round(nearest[1])+' km',()=>{book.close();planOrder({dest:nearest[0]},'direct')})
 }else{
 node('p','Own one ship at a time. Sail from this desk along ferry channels and deep-water passages at a passage speed of 18 km/h (9.7 knots) without tickets. Your ship stays where you dock. Larger ships have stronger crews but cost more to sail.');
+node('p','Privateer contracts · Buy a ship to hunt named targets for the Strait Admiralty. No Wanted increase. Outlaw play can stay off.');
 types.forEach(([name,cost,hull,rate,power],type)=>{
 let card=node('section','');node('h3',name,card);portrait(type,card);node('p',captions[type],card);node('small',arms[type]+' · one salvo per battle · −'+(4+type)+' resolve',card);
 node('p','Hull '+hull+' · crew strength '+power+' · stores '+money(rate*1000)+' per 1,000 km, rounded up per voyage.',card);
@@ -13259,38 +13340,50 @@ button('Buy · '+money(cost),()=>{if(state.cash>=cost&&confirm('Buy the '+name+'
 })
 }
 }
-function begin(tr,kind){
+function begin(tr,kind,posting){
 const v=state.vessel;v.runs++;tr.ship=types[v.type][0];
 if(!kind)return passageOpportunity(tr);
-const open=Offshore.exposed(tr,.5),hard=open&&kind===1
-const payout=prize(kind,tr.km,open)
+const contract=kind===3?letter(tr,posting):null;
+const open=Offshore.exposed(tr,.5),hard=contract?contract.heavy:open&&kind===1
+const payout=contract?.fee??prize(kind,tr.km,open)
+if(contract){
+ service().signed++;
+ addLog('Letter of marque · '+contract.target+' on the passage to '+tr.to+'. Capture fee '+money(payout)+'. '+condition(contract)+' for '+money(contract.bonus)+' extra.','travel')
+}
 let reported=true
 if(kind===2){
  const r=outlawRecord();forfeitOutlawBond(r);r.offenses++;r.notoriety+=2;state.rep-=3
  Morality.record(-16,'Raided a freighter',tr.to)
  reported=Offshore.report(tr,2,open,tr.to,'The freighter’s lookout')
 }
-if(hard)addLog('Open-water escort · Extra coal and ammunition included in stores · '+money(Offshore.escort(tr))+'.','travel')
+if(hard&&!contract)addLog('Open-water escort · Extra coal and ammunition included in stores · '+money(Offshore.escort(tr))+'.','travel')
 const seed=tr.from+'|'+tr.to+'|'+raceTime()+'|'+v.runs;
-return {sea:kind,seed,open,hard,reported,at:.5,round:1,resolve:(hard?16:12)+Math.floor(randKey(seed)*5),energy:3,prize:payout,last:''}
+return {sea:kind,letter:contract,seed,open,hard,reported,at:.5,round:1,resolve:(hard?16:12)+Math.floor(randKey(seed)*5),energy:3,prize:payout,last:''}
 }
 function fight(e){
 const tr=state.travel,v=state.vessel;if(!v||tr?.opportunity!==e||e.resolved)return;
-const raid=e.sea===2,mode=Math.floor(randKey(e.seed+'#'+e.round)*3),power=strength(v);
+const c=e.sea===3?e.letter:null,raid=e.sea===2,mode=Math.floor(randKey(e.seed+'#'+e.round)*3),power=strength(v);
 const attack=[10,3,6][mode]+(e.hard?3:0)-(has(v,4)?2:0),push=power+[2,0,4][mode],counter=mode===0?power+2:1;
 const modal=el('incidentModal'),options=el('incidentOptions');
 modal.classList.remove('hidden');options.replaceChildren();
-el('incidentKind').textContent=(e.open?'Open water · ':'')+(raid?'Piracy':'Convoy escort');
+el('incidentKind').textContent=(e.open?'Open water · ':'')+(c?'Privateer contract':raid?'Piracy':'Convoy escort');
 el('incidentChance').textContent=e.end?'Passage paused':'Round '+e.round+' of 6';
-el('incidentTitle').textContent=e.end||(raid?'The freighter’s guard':'Raiders off '+tr.to);
+el('incidentTitle').textContent=e.end||(c?'Intercept '+c.target:raid?'The freighter’s guard':'Raiders off '+tr.to);
 const body=el('incidentBody');body.replaceChildren();modal.scrollTop=0;
 body.insertAdjacentHTML('afterbegin',SarethArt.art('danger',3,el('incidentTitle').textContent));
 node('b',tr.ship+' · Hull '+v.hull+'/'+limit(v)+' · Effort '+e.energy+'/3',body);
 const gauge=node('meter','',body);gauge.max=limit(v);gauge.value=v.hull;gauge.low=15;gauge.optimum=gauge.max;gauge.style.width='100%';gauge.setAttribute('aria-label','Hull condition');
 if(raid)node('p',(e.reported===false?'Unidentified · Wanted unchanged at ':'Reported to the patrol · Wanted ')+outlawRecord().wanted+'/5',body)
-node('p',e.last||(raid?'The freighter refuses to surrender its cargo.':e.hard?'The convoy stretches across a long swell. Two raiders are closing on the last ship beyond the reach of the shore batteries.':'A merchant at the rear of the convoy signals for help. Raiders are closing on her.'),body);
+if(c){
+ node('p','Letter of marque · '+c.target+' · Wanted unchanged ('+outlawRecord().wanted+'/5)',body);
+ if(!e.end){
+  const eligible=c.rush?e.round<=4:!e.fired;
+  node('small',eligible?condition(c)+' for +'+money(c.bonus)+'.':'Bonus missed. The capture fee still stands.',body);
+ }
+}
+node('p',e.last||c?.brief||(raid?'The freighter refuses to surrender its cargo.':e.hard?'The convoy stretches across a long swell. Two raiders are closing on the last ship beyond the reach of the shore batteries.':'A merchant at the rear of the convoy signals for help. Raiders are closing on her.'),body);
 if(e.end){
-button('Continue to '+tr.to,()=>{if(e.resolved)return;e.resolved=true;tr.start=performance.now()-tr.animMs*e.at;hideTravelIncidentModal();refresh();flushLedger()},false,options).className='incident-option';return
+button('Continue to '+tr.to,()=>{if(e.resolved)return;e.resolved=true;hudJourney=null;tr.start=performance.now()-tr.animMs*e.at;hideTravelIncidentModal();refresh();flushLedger()},false,options).className='incident-option';return
 }
 node('p','Enemy resolve '+e.resolve+' · '+['They charge. A counter will hit hardest.','They brace. Recover your effort.','They are exposed. Press your advantage.'][mode]+' Reduce resolve to zero for '+money(e.prize)+'.',body);
 function move(label,damage,loss,gain,leave=false,salvo=false){
@@ -13303,10 +13396,11 @@ if(!v.hull||leave||!e.resolve||e.round>6){
 if(!v.hull){e.end='Towed to safety';e.last='A tug takes you in tow. Six hours lost. Repair at the next port.';advanceGameHours(6)}
 else if(!e.resolve){
 state.cash+=e.prize;
-if(raid){v.raids++;outlawRecord().prizes++;e.end='The guard yields';e.last='You take '+money(e.prize)+(e.reported===false?'. The lookout never saw your colors.':'. The patrol still has your description.')}
+if(c)settle(e,turn);
+else if(raid){v.raids++;outlawRecord().prizes++;e.end='The guard yields';e.last='You take '+money(e.prize)+(e.reported===false?'. The lookout never saw your colors.':'. The patrol still has your description.')}
 else{v.escorts++;Morality.record(10,'Protected a convoy',tr.to);const credit=e.hard?3:2;state.rep+=credit;e.end='Convoy safe';e.last='The merchant rejoins the line. You earn '+money(e.prize)+' and '+credit+' reputation.'}
 portEffects.play('purchase')
-}else{e.end=leave?'You withdraw':'Contact lost';e.last='No payment. '+(raid?(e.reported===false?'The freighter escapes without identifying your ship.':'The freighter escapes. Your warrant record stands.'):'The convoy scatters and heads for shelter.')}
+}else{e.end=leave?'You withdraw':'Contact lost';e.last='No payment. '+(c?c.target+' escapes. The letter expires.':raid?(e.reported===false?'The freighter escapes without identifying your ship.':'The freighter escapes. Your warrant record stands.'):'The convoy scatters and heads for shelter.')}
 addLog(tr.ship+' · '+e.end+'. '+e.last,'incident')
 }
 flushLedger();fight(e)
@@ -13468,7 +13562,7 @@ return {panel,begin,fight,allowed}
  const index=document.createElement('section');index.id='pageIndex';index.hidden=true;bar.after(index);
  index.innerHTML='<header><h2>Merchant’s ledger</h2><button type="button">Close</button></header><input type="search" aria-label="Find a ledger page" placeholder="Find a page, service or activity…" autocomplete="off"><div></div><p hidden>No matching pages. Try a city service or a different word.</p>';
  const field=index.querySelector('input'),grid=index.querySelector('div'),empty=index.querySelector('p');
- const hints={cup:'stipend vouchers temple shrine public hearing civic treasury regional investor religion faith calendar festivals household ritual way of the shared cup',orath:'orathi traveling city moving court vesper reed red vigil blood hunger vampirism feeding cure missions trade',services:'politics city council alliance election governance crown diplomacy crew hire ship shipyard upgrades ferry vessel piracy outlaw town work rest',account:'tickets saves recovery health money fatigue sound settings',contracts:'jobs deliveries orders freight',league:'rankings rivals competition',market:'buy sell trade prices',merchant:'character license name portrait',journal:'story chapter investigation evidence',estate:'property equipment upgrades',stable:'mount horse',chart:'map settings clouds weather layers',minimap:'map cities',lore:'atlas history',route:'camp bloodhunt feeding pirate hunters intel wanted warrant tent supplies upgrades rest sleep travel journey train road rail ferry skybridge eastern strait offshore survey deep water passages convoy piracy soundings',training:'tutorial practice lessons training coaching school drills help',about:'help guide controls',cargo:'goods hold',zodiac:'calendar'};
+ const hints={cup:'stipend vouchers temple shrine public hearing civic treasury regional investor religion faith calendar festivals household ritual way of the shared cup',orath:'orathi traveling city moving court vesper reed red vigil blood hunger vampirism feeding cure missions trade',services:'politics city council alliance election governance crown diplomacy crew hire ship shipyard upgrades ferry vessel piracy outlaw town work rest',account:'tickets saves recovery health money fatigue sound settings',contracts:'jobs deliveries orders freight',league:'rankings rivals competition',market:'buy sell trade prices',merchant:'character license name portrait',journal:'story chapter investigation evidence',estate:'property equipment upgrades',stable:'mount horse',chart:'map settings clouds weather layers',minimap:'map cities',lore:'atlas history',route:'shipyard privateer contracts letters of marque camp bloodhunt feeding pirate hunters intel wanted warrant tent supplies upgrades rest sleep travel journey train road rail ferry skybridge eastern strait offshore survey deep water passages convoy piracy soundings',training:'tutorial practice lessons training coaching school drills help',about:'help guide controls',cargo:'goods hold',zodiac:'calendar'};
  const pages=[...bar.querySelectorAll('[data-tab]')];
  const groups=[['Trade & travel','contracts market cargo route services minimap chart'],['Your house','account cup merchant league estate stable'],['Story & world','orath journal lore zodiac'],['Help','training about']];
  const used=new Set();
@@ -19198,6 +19292,7 @@ window.PlayerView=(()=>{
   const terms=one(root,'.termsRow')
   const extras=fold('Commissions & special jobs',one(root,'.tradeDoor'),one(root,'.orEntry'),terms)
   extras.id='jobSources'
+extras.firstElementChild.after(btn('Privateer contracts · Shipyard',()=>Shipyard.show('marque'),'orEntry'))
   const bar=make('div','boardBar')
   bar.append(filters,extras)
   $('contractList').before(bar)
