@@ -1364,7 +1364,7 @@ const layer=document.createElement('canvas');layer.width=MAP_W;layer.height=MAP_
 const c=layer.getContext('2d',{willReadFrequently:true});c.drawImage(image,0,0,MAP_W,MAP_H);
 return c.getImageData(0,0,MAP_W,MAP_H).data;
 }
-const chartDefaults={terrainAngle:36,groundMist:true,lowClouds:true,realClouds:true,cloudOpacity:65,clearNames:true,cirrus:true,tradePins:false,detail:1,life:true,sunCycle:true,night:80,storm:80,hinterland:true,settlements:true,waterMotion:true,lightingStrength:2,highways:true,railroads:true,ferries:true,skyLines:false,labels:true,regionLabels:true,relief:true,movingSun:true,topo:false,weatherOverlays:true,weatherEvents:true,lighting:180,zoom:6.63};
+const chartDefaults={terrainAngle:36,groundMist:true,lowClouds:true,realClouds:true,cloudOpacity:65,clearNames:true,cirrus:true,tradePins:false,detail:1,life:true,sunCycle:true,night:80,storm:80,hinterland:true,settlements:true,waterMotion:true,lightingStrength:2,shadowStrength:100,highways:true,railroads:true,ferries:true,skyLines:false,labels:true,regionLabels:true,relief:true,movingSun:true,topo:false,weatherOverlays:true,weatherEvents:true,lighting:180,zoom:6.63};
 let chartPrefs={...chartDefaults},chartRevision=0,chartKey='',defaultAtlas=null,satelliteAtlas=null;
 try{const saved=JSON.parse(localStorage.getItem('moroviaChartPreferences')||'{}');delete saved.tilt;
 // Retire the surface preference without disturbing the rest of the chart room.
@@ -1388,6 +1388,8 @@ for(const key of ['weatherOverlays','weatherEvents']){
 delete saved.weather;
 if(!saved.cityLabelEdition){saved.labels=true;saved.cityLabelEdition=1;localStorage.setItem('moroviaChartPreferences',JSON.stringify(saved));}Object.assign(chartPrefs,saved);}catch{}
 chartPrefs.cloudOpacity=Number.isFinite(chartPrefs.cloudOpacity)?Math.min(250,Math.max(0,chartPrefs.cloudOpacity)):chartDefaults.cloudOpacity;
+if(![1,2,3].includes(chartPrefs.lightingStrength))chartPrefs.lightingStrength=chartDefaults.lightingStrength;
+chartPrefs.shadowStrength=Number.isFinite(chartPrefs.shadowStrength)?Math.min(200,Math.max(0,Math.round(chartPrefs.shadowStrength))):chartDefaults.shadowStrength;
 
 
 if(![0,36,56].includes(chartPrefs.terrainAngle))chartPrefs.terrainAngle=36;
@@ -1427,7 +1429,8 @@ const ReliefMap=(()=>{
  function cycle(){setAngle(values[(values.indexOf(angle())+1)%values.length])}
  function config(){
   const tilt=angle()*rad
-  return {cos:Math.cos(tilt),sin:Math.sin(tilt),angle:angle()}
+  const gain=chartPrefs.relief&&chartPrefs.lightingStrength===3?1.52:1
+  return {cos:Math.cos(tilt),sin:Math.sin(tilt),angle:angle(),gain}
  }
  function height(x,y){
   if(!dem)return 0
@@ -1437,7 +1440,7 @@ const ReliefMap=(()=>{
   return f*f*43
  }
  function project(x,y,v){
-  return v?.sin?y*v.cos-height(x,y)*v.sin:y
+  return v?.sin?y*v.cos-height(x,y)*v.sin*(v.gain??1):y
  }
  function mapY(x,y){return project(x,y,current)}
  let current={cos:1,sin:0}
@@ -1470,7 +1473,7 @@ const ReliefMap=(()=>{
      vec2 unit=vec2(float(i),float(gl_InstanceID+gl_VertexID%2));
      vec2 p=min(dimensions,grid.xy+unit*grid.z);
      float h=textureLod(heights,p/dimensions,0.).r;
-     h=h*h*43.;
+     h=h*h*43.*grid.w;
      vec2 projected=vec2(p.x,p.y*incline.x-h*incline.y);
      float depth=p.y*incline.y+h*incline.x;
      vec2 clip=(projected-view.xy)*view.zw-1.;
@@ -1486,6 +1489,7 @@ const ReliefMap=(()=>{
    uniform vec2 dimensions;
    uniform vec2 incline;
    uniform vec4 light;
+   uniform vec2 terrain; // height gain, shadow strength
    uniform vec4 climate;
    uniform float level;
    uniform float contours;
@@ -1539,7 +1543,7 @@ const ReliefMap=(()=>{
     float ridge=h-(west+east+north+south)*.25;
     float basin=h-elevation(p,3.);
     float steep=smoothstep(.09,.68,length(slope));
-    vec3 normal=normalize(vec3(-slope*1.20+subSlope*(.23+.37*steep)*(1.-water),1.));
+    vec3 normal=normalize(vec3(-slope*(1.20*terrain.x)+subSlope*(.23+.37*steep)*(1.-water),1.));
     float rock=smoothstep(.36,1.12,length(slope))*smoothstep(2.,12.,h);
     float snow=smoothstep(13.2,21.7,h-5.3*rock+variation*6.+fine*1.8+outcrop*6.2);
     float alpine=smoothstep(6.,19.,h);
@@ -1554,17 +1558,23 @@ const ReliefMap=(()=>{
     // grow with distance and open water never acquires a relief normal.
     vec3 sun=normalize(light.xyz);
     float shadow=0.;
-    if(h>.05&&relief>0.){
+    if(h>.05&&relief>0.&&terrain.y>0.){
      for(int i=0;i<8;i++){
       float d=.76*exp2(float(i)*.79);
       float v=elevation(p+light.xy*d,max(0.,float(i)*.79-1.75));
-      shadow=max(shadow,smoothstep(-.10,.58,(v-h-.05)/d-light.z));
+      shadow=max(shadow,smoothstep(-.10,.58,((v-h)*terrain.x-.05)/d-light.z));
      }
     }
     float cosine=max(0.,dot(normal,sun));
-    float ao=clamp(.108*basin+.29*ridge,-.24,.16);
-    float sunlit=cosine*(1.-.78*shadow);
+    float ao=clamp((.108*basin+.29*ridge)*terrain.x,-.24,.16);
+    float sunlit=cosine*(1.-.78*shadow*min(1.,terrain.y));
     float illumination=clamp((sunlit-sun.z)*.91+ao,-.64,.66);
+    // Keep lit facets unchanged. Soften the toe to retain colour in the deepest gullies.
+    if(illumination<0.){
+     float shade=-illumination*terrain.y;
+     if(shade>.64)shade=.64+.18*(shade-.64)/(.18+shade-.64);
+     illumination=-min(shade,.86/max(relief,.001));
+    }
     vec3 lit=base*(1.+illumination*relief);
     lit+=max(.0,illumination)*vec3(.136,.092,.041)*relief;
     lit+=max(.0,-illumination)*vec3(.013,.053,.106)*relief;
@@ -1661,19 +1671,20 @@ const ReliefMap=(()=>{
   const u=name=>gl.getUniformLocation(program,name)
   setup()
   const fence=new Uint8Array(4)
-  return ({W,H,s,r,v,px,py,lo,sun,wet,snow,fall,power,contours})=>{
+  return ({W,H,s,r,v,px,py,lo,sun,wet,snow,fall,power,shadows,contours})=>{
    if(pane.width!==W||pane.height!==H){pane.width=W;pane.height=H}
    const X=(-v.left-px)/s,Y=(-v.top-py)/s
    const spanX=W/(s*r),spanY=H/(s*r)
    const step=s>3.4?.5:s>1.28?1:2
    const x0=Math.max(0,Math.floor(X/step)*step)
    const y0=Math.max(0,Math.floor(Y/v.cos/step)*step)
-   const x1=Math.min(MAP_W,X+spanX),y1=Math.min(MAP_H,(Y+spanY+43*v.sin)/v.cos)
+   const x1=Math.min(MAP_W,X+spanX),y1=Math.min(MAP_H,(Y+spanY+43*v.sin*v.gain)/v.cos)
    gl.viewport(0,0,W,H);gl.clearColor(.025,.16,.22,1)
    gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT)
    gl.uniform4f(u('view'),X,Y,2/spanX,2/spanY)
-   gl.uniform4f(u('grid'),x0,y0,step,0)
+   gl.uniform4f(u('grid'),x0,y0,step,v.gain)
    gl.uniform2f(u('incline'),v.cos,v.sin)
+   gl.uniform2f(u('terrain'),v.gain,shadows)
    gl.uniform4f(u('light'),Math.sin(sun),-Math.cos(sun),.68-.39*lo,power)
    gl.uniform4f(u('climate'),wet,snow,fall,H)
    gl.uniform1f(u('contours'),contours?1:0)
@@ -1737,9 +1748,10 @@ const ReliefMap=(()=>{
  // and for browsers without GPU support. Nearer spans overwrite distant ones.
  function overview(v,deg,power,air){
   const direction=Math.round(deg/15)*15
-  const key=[direction,v.angle,Math.round(power*3),chartPrefs.topo,Math.round(air.snow*3)].join('/')
+  const key=[direction,v.angle,v.gain,chartPrefs.shadowStrength,Math.round(power*3),chartPrefs.topo,Math.round(air.snow*3)].join('/')
   if(coarseKey===key)return
   const sx=Math.sin(direction*rad),sy=-Math.cos(direction*rad)
+  const darkness=chartPrefs.shadowStrength/100
   const src=satelliteDisplay,wide=MAP_W,tall=Math.ceil(MAP_H*v.cos)
   if(mesh.width!==wide||mesh.height!==tall){mesh.width=wide;mesh.height=tall}
   const image=new ImageData(wide,tall),out=image.data
@@ -1749,17 +1761,18 @@ const ReliefMap=(()=>{
   for(let y=0;y<MAP_H;y++){
    for(let x=0;x<wide;x++){
     const i=2*x+2*y*w,q=(x+y*wide)*4
-    const z=lookup[dem[i]],dy=lookup[dem[i+w]]-lookup[dem[i>=w?i-w:i]]
-    const dx=lookup[dem[i+1]]-lookup[dem[i?i-1:i]]
+    const z=lookup[dem[i]],dy=v.gain*(lookup[dem[i+w]]-lookup[dem[i>=w?i-w:i]])
+    const dx=v.gain*(lookup[dem[i+1]]-lookup[dem[i?i-1:i]])
     const norm=1/Math.sqrt(1+dx*dx+dy*dy)
-    let lit=1+power*Math.max(-.51,Math.min(.51,(-sx*dx-sy*dy+.47)*norm-.47))
+    const shade=power*Math.max(-.51,Math.min(.51,(-sx*dx-sy*dy+.47)*norm-.47))
+    let lit=1+(shade<0?Math.max(-.84,shade*darkness):shade)
     if(chartPrefs.topo&&z>.27&&z*.35%1<.1)lit*=.75
     if(shoreGrid[q>>2]>=128)lit=1
     const snow=Math.min(1,Math.max(0,(z-13)*.12+air.snow*Math.min(1,z)))
     const r=(src[q]*(1-snow)+200*snow)*lit
     const g=(src[q+1]*(1-snow)+214*snow)*lit
     const b=(src[q+2]*(1-snow)+230*snow)*lit
-    const end=y===MAP_H-1?tall:Math.max(0,Math.round((y+1)*v.cos-z*v.sin))
+    const end=y===MAP_H-1?tall:Math.max(0,Math.round((y+1)*v.cos-z*v.sin*v.gain))
     for(let row=last[x];row<end;row++){
      const j=(row*wide+x)*4
      out[j]=r;out[j+1]=g;out[j+2]=b;out[j+3]=255
@@ -1779,22 +1792,23 @@ const ReliefMap=(()=>{
   const round=(n,unit)=>Math.round(n*unit)/unit
   const deg=round(frameLight.azimuth,.25),lo=Math.min(1,Math.abs(deg-180)/45)
   const sun=deg*rad,wet=round(air.wet,6),snow=round(air.snow,8),fall=round(air.fall,6)
-  const power=chartPrefs.relief?(chartPrefs.lightingStrength===1?.66:1)*(1-.38*round(air.storm,6)):0
-  const key=[W,H,s,v.angle,deg,power,wet,snow,fall,chartPrefs.topo,chartPrefs.detail].join('|')
+  const power=chartPrefs.relief?(chartPrefs.lightingStrength===1?.66:chartPrefs.lightingStrength===3?1.28:1)*(1-.38*round(air.storm,6)):0
+  const shadows=chartPrefs.shadowStrength/100
+  const key=[W,H,s,v.angle,v.gain,shadows,deg,power,wet,snow,fall,chartPrefs.topo,chartPrefs.detail].join('|')
 
   // Reproject the last detailed tile while the travel camera eases in or
   // out. The new footprint must fit within the tile's overscan on all sides.
-  const stable=cache&&cache.v.angle===v.angle&&cache.W===W&&cache.H===H&&cache.r===r
+  const stable=cache&&cache.v.angle===v.angle&&cache.v.gain===v.gain&&cache.W===W&&cache.H===H&&cache.r===r
   const ratio=stable?cache.s/s:1
   const match=stable&&ratio===1
   const dx=stable?cache.v.left-v.left*ratio:0,dy=stable?cache.v.top-v.top*ratio:0
   if(worker&&!pending&&(!match||cache.key!==key||Math.abs(dx)>px*.64||Math.abs(dy)>py*.64)){
    pending=true
-   worker.postMessage({key,W,H,s,r,v,px,py,lo,sun,wet,snow,fall,power,contours:chartPrefs.topo})
+   worker.postMessage({key,W,H,s,r,v,px,py,lo,sun,wet,snow,fall,power,shadows,contours:chartPrefs.topo})
   }
   a.save();a.setTransform(1,0,0,1,0,0)
   a.imageSmoothingQuality='low'
-  ready=!!(match&&Math.abs(dx)<px&&Math.abs(dy)<py)
+  ready=!!(match&&cache.key===key&&Math.abs(dx)<px&&Math.abs(dy)<py)
   const fits=stable&&ratio>.62&&px+dx>=0&&py+dy>=0&&dx+width*ratio<=width+px&&dy+height*ratio<=height+py
   if(fits){
    a.drawImage(cache.image,(px+dx)*r,(py+dy)*r,width*r*ratio,height*r*ratio,0,0,width,height)
@@ -1888,6 +1902,15 @@ const terrainLight=(()=>{
     // Colour each angle just once. Slider scrubbing and fast journeys use
     // the same images and never need to recolour a full atlas mid-frame.
     const image=new ImageData(w,h),data=image.data;
+    const shade=new ImageData(w,h),dark=shade.data;
+    function plate(pixels){
+      const c=document.createElement('canvas');
+      // When 3D is active the only consumer is the 2x study of the northwest.
+      const study=ReliefMap.active()&&document.querySelector('#lightStudy canvas');
+      c.width=study?study.width/2:w;c.height=study?study.height/2:h;
+      c.getContext('2d').putImageData(pixels,0,0);
+      return c;
+    }
     for(const angle of angles){
       const a=angle*Math.PI/180,sx=Math.sin(a),sy=-Math.cos(a);
       const low=Math.min(1,Math.abs(angle-180)/45);
@@ -1910,22 +1933,23 @@ const terrainLight=(()=>{
           const shade=light*(1-cast*.70)-cast*(.40+.21*low)+rim[i];
           const p=4*i,t=land[i]*Math.max(-.64,Math.min(.67,shade))*200;
           if(t>0){
+            dark[p+3]=0;
             // Lift the painted colour without bleaching ink or grain.
             data[p]=defaultAtlas[p]*1.58+79+18*low;
             data[p+1]=defaultAtlas[p+1]*1.53+60-20*low;
             data[p+2]=defaultAtlas[p+2]*1.42+49-37*low;
             data[p+3]=t*Math.min(1.16,(defaultAtlas[p+1]+47)/125);
           }else{
-            data[p]=5;data[p+1]=13;data[p+2]=32;data[p+3]=-t*1.29;
+            data[p+3]=0;dark[p]=5;dark[p+1]=13;dark[p+2]=32;dark[p+3]=-t*1.29;
           }
         }
         const swap=prev;prev=row;row=swap;
       }
       yield;
-      const layer=document.createElement('canvas');
-      layer.width=w;layer.height=h;
-      layer.getContext('2d').putImageData(image,0,0);
-      plates.set(angle,layer);
+      plates.set(angle,{sun:plate(image),shade:plate(shade)});
+
+
+
     }
   }
   // A change of terrain also changes the fine shadows. Cancel any unfinished
@@ -1954,11 +1978,15 @@ const terrainLight=(()=>{
     if(!ready){prepare();return}
     const k=light.moving?(light.azimuth-135)/22.5:angles.indexOf(light.azimuth);
     const first=Math.floor(k),f=k-first;
-    const opacity=.79*(chartPrefs.lightingStrength===1?.57:1)*(1-.56*light.night)*(1-.37*cloud);
+    const opacity=.79*(chartPrefs.lightingStrength===1?.57:chartPrefs.lightingStrength===3?1.25:1)*(1-.56*light.night)*(1-.37*cloud);
     c.save();c.imageSmoothingQuality='low';
     function show(angle,amount){
       if(amount<.001)return;
-      c.globalAlpha=opacity*amount;c.drawImage(plates.get(angle),x,y,MAP_W*scale,MAP_H*scale);
+      const {sun,shade}=plates.get(angle);
+      c.globalAlpha=opacity*amount;c.drawImage(sun,x,y,sun.width*scale,sun.height*scale);
+      const gain=opacity*amount*chartPrefs.shadowStrength/100;
+      c.globalAlpha=Math.min(1,gain);c.drawImage(shade,x,y,shade.width*scale,shade.height*scale);
+      if(gain>1){c.globalAlpha=gain-1;c.drawImage(shade,x,y,shade.width*scale,shade.height*scale)}
     }
     // Compensate for the second translucent wash dimming the first.
     show(angles[first],(1-f)/(1-.26*opacity*f));
@@ -2182,7 +2210,13 @@ sun.id='terrainSettings';
 sun.innerHTML=`<legend>Terrain lighting</legend>
 <div class="terrainChoices">
 <label><input type="checkbox" data-chart="relief">Shaded relief</label>
-<label>Strength<select data-chart="lightingStrength"><option value="1">Natural</option><option value="2">Dramatic</option></select></label>
+<label>Relief strength<select data-chart="lightingStrength"><option value="1">Natural</option><option value="2">Dramatic</option><option value="3">Very dramatic</option></select></label>
+<div id="terrainShade">
+<label for="shadowStrength">Shadow strength <output for="shadowStrength" id="shadowPercent"></output></label>
+<input type="range" data-chart="shadowStrength" id="shadowStrength" min="0" max="200" step="1" aria-describedby="shadowHint">
+<div aria-hidden="true"><span>Off</span><span>100% · Standard</span><span>Deep</span></div>
+<p id="shadowHint">Adjust the shade on slopes and in valleys. Weather and night lighting stay the same.</p>
+</div>
 <label><input type="checkbox" data-chart="movingSun">Moving sunlight</label>
 <label>Fixed sun<select data-chart="lighting"><option value="135">Southeast</option><option value="180">South</option><option value="225">Southwest</option><option value="305">Northwest</option><option value="45">Northeast</option></select></label>
 </div><p id="sunGuide"></p><details id="lightStudy"><summary>Preview daylight</summary>
@@ -2227,11 +2261,17 @@ function updateStudy(){
   });
 }
 study.ontoggle=hour.oninput=updateStudy;
+const shadow=sun.querySelector('#shadowStrength'),shadowText=sun.querySelector('#shadowPercent');
+shadow.oninput=()=>{chartPrefs.shadowStrength=shadow.valueAsNumber;updateSunControls()};
 function updateSunControls(){
   updateStudy();
   const moving=chartPrefs.movingSun&&chartPrefs.sunCycle;
-  for(const input of sun.querySelectorAll('input'))input.checked=!!chartPrefs[input.dataset.chart];
+  for(const input of sun.querySelectorAll('input[type=checkbox]'))input.checked=!!chartPrefs[input.dataset.chart];
   sun.querySelector('[data-chart="lightingStrength"]').disabled=!chartPrefs.relief;
+  shadow.disabled=!chartPrefs.relief;
+  shadow.value=chartPrefs.shadowStrength;
+  shadowText.value=shadow.value+'%';
+  shadow.setAttribute('aria-valuetext',shadowText.value);
   sun.querySelector('[data-chart="lighting"]').disabled=moving;
   sun.querySelector('[data-chart="movingSun"]').disabled=!chartPrefs.sunCycle;
   sun.querySelector('#sunGuide').textContent=moving?
@@ -15775,13 +15815,21 @@ html body.studio-edition.voyageCinema .mapArea #toast{position:absolute!importan
 #ledger #terrainNote{grid-column:1/-1;font:500 14px/1.42 var(--sans);margin:0;color:#42595a}
 .chartTools #terrainSwitch{font:700 14px var(--sans);letter-spacing:.01em;color:#ffe1a2}
 .chartTools #terrainSwitch[hidden]{display:none!important}
-#terrainSettings .terrainChoices{display:grid;grid-template-columns:minmax(140px,1fr) minmax(190px,1.4fr);gap:4px 15px}
+#terrainSettings .terrainChoices{display:grid;grid-template-columns:minmax(0,1fr);gap:4px 15px}
 #terrainSettings label{cursor:pointer;font:600 14px/1.32 system-ui}
 #terrainSettings label:has(:disabled){cursor:default;opacity:.62}
 #terrainSettings select{padding:7px 4px;font:14px system-ui;min-height:37px}
 #terrainSettings input{accent-color:#165651;flex-shrink:0}
 #tab-chart .atlasControls #sunGuide{margin:7px 0 1px}
 @media(max-width:440px){#terrainSettings .terrainChoices{grid-template-columns:1fr}}
+#ledger #terrainShade{grid-column:1/-1;padding:10px 12px;margin:4px 0;background:#fffaf0;border:1px solid #d1bd97;border-radius:6px}
+#ledger #terrainShade label{display:flex;align-items:center;justify-content:space-between;background:none;padding:0;margin:0;border:0;font:600 16px var(--sans)}
+#terrainShade output{font:700 16px var(--sans);color:#164c4c;font-variant-numeric:tabular-nums}
+#ledger #terrainShade input{width:100%;margin:0;height:30px;display:block;cursor:pointer}
+#terrainShade>div{display:flex;justify-content:space-between;font:600 13px var(--sans);color:#674a2e}
+#ledger #terrainShade p{margin:7px 0 0;font:14px/1.35 var(--sans);color:#455b58}
+#ledger #terrainShade:has(:disabled){opacity:.6}
+#ledger #terrainShade input:disabled{cursor:default}
 #lightStudy{margin-top:8px;border-top:1px solid #b29e7766}
 #lightStudy summary{cursor:pointer;padding:10px 0 3px;color:#19464c;font:600 14px system-ui}
 #lightStudy .studyView{position:relative;overflow:hidden;margin-top:8px;border:1px solid #75562e;border-radius:4px;background:#0b2933}
@@ -19404,7 +19452,8 @@ extras.firstElementChild.after(btn('Privateer contracts · Shipyard',()=>Shipyar
   const room=$('tab-chart'),controls=one(room,'.atlasControls')
   const groups=new Map(list(controls,'fieldset').map(f=>[one(f,'legend').textContent.trim(),f]))
   for(const [title,keys] of [
-   ['Clouds, light & performance',['Clouds','Terrain','Terrain lighting','Atmosphere']],
+   ['Terrain relief & shadows',['Terrain lighting']],
+   ['Clouds, light & performance',['Clouds','Terrain','Atmosphere']],
    ['Routes, labels & scenery',['Transport','Place names','Living world','View']],
    ['Music & sound effects',['Sound effects','Overworld music']],
    ['Cinematic journeys & ambience',['Journey & soundscape']]

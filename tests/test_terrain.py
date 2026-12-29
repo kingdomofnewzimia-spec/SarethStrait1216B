@@ -52,6 +52,54 @@ def exercise_shores(page):
     }""")
 
 
+def exercise_shading(page):
+    js = page.evaluate
+    page.click("#mapSetup")
+    page.get_by_text('Terrain relief & shadows', exact=True).click()
+    strength = page.locator('[data-chart="lightingStrength"]')
+    shadow = page.locator('#shadowStrength')
+    expect(strength).to_have_value("2")
+    expect(shadow).to_have_value("100")
+    strength.select_option("3")
+    assert js("ReliefMap.config().gain>1.4")
+    assert js("""() => {
+      const v=chartView(city())
+      for(let y=60;y<240;y+=3) for(let x=30;x<285;x+=3){
+        const h=ReliefMap.height(x,y)
+        if(h>20) return Math.abs(ReliefMap.project(x,y,v)-(y*v.cos-h*v.sin*v.gain))<.001
+      }
+      return false
+    }""")
+    page.click("#lightStudy summary")
+    page.wait_for_function("terrainLight.ready() && document.querySelector('#lightStudy output').value")
+    def brightness():
+        page.wait_for_function("new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(()=>done(true))))")
+        return js("""() => {
+          const c=document.querySelector('#lightStudy canvas')
+          const px=c.getContext('2d').getImageData(0,0,c.width,c.height).data
+          let total=0
+          for(let i=1;i<px.length;i+=12)total+=px[i]
+          return total
+        }""")
+    base = brightness()
+    shadow.press("Home")
+    expect(page.locator("#shadowPercent")).to_have_text("0%")
+    bright = brightness()
+    shadow.press("End")
+    expect(shadow).to_have_value("200")
+    assert bright > base > brightness()
+    shade = page.locator('[data-chart="relief"]')
+    shade.uncheck()
+    expect(shadow).to_be_disabled()
+    assert js("ReliefMap.config().gain===1")
+    shade.check()
+    expect(shadow).to_have_value("200")
+    assert js("JSON.parse(localStorage.moroviaChartPreferences).shadowStrength===200")
+    page.click('#returnChart')
+    page.wait_for_function('ReliefMap.ready || !ReliefMap.detailed')
+    assert js("ReliefMap.config().gain>1.4 && chartPrefs.shadowStrength===200")
+
+
 def exercise_map(page):
     js = page.evaluate
     button = page.locator("#terrainSwitch")
@@ -78,7 +126,7 @@ def exercise_map(page):
           paintMapFrame(currentPlayerPoint())
           const view=chartView(currentPlayerPoint()),r=canvas.getBoundingClientRect()
           const p=projectPoint(c,{view},globe())
-          const y=view.top+view.scale*(view.cos*c.y-view.sin*ReliefMap.height(c.x,c.y))
+          const y=view.top+view.scale*(view.cos*c.y-view.sin*ReliefMap.height(c.x,c.y)*view.gain)
           return [view.angle,r.left+p.x*r.width/canvas.width,r.top+p.y*r.height/canvas.height,p.y-y]
         }""")
         assert pos[0] == angle and abs(pos[3]) < .001, pos
@@ -97,7 +145,7 @@ def exercise_map(page):
     page.click("#continueBtn")
     page.wait_for_function("ReliefMap.active()")
     expect(button).to_have_text("56°")
-    assert js("chartPrefs.terrainAngle === 56")
+    assert js("chartPrefs.terrainAngle === 56 && chartPrefs.lightingStrength===3 && chartPrefs.shadowStrength===200")
     page.set_viewport_size({"width": 390, "height": 844})
     js("showPortLedger(false);refresh()")
     expect(button).to_be_visible()
@@ -121,6 +169,7 @@ def test_terrain():
                     page.add_init_script("window.OffscreenCanvas=undefined")
                 new_game(page, url)
                 exercise_shores(page)
+                exercise_shading(page)
                 if fallback:
                     assert page.evaluate("!ReliefMap.detailed && ReliefMap.active()")
                     page.click("#terrainSwitch")
