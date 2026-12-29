@@ -78,6 +78,42 @@ def check_terrain_weather(page):
     }""")
 
 
+def check_cloud_order(page):
+    # Draw the same passage in both modes. The deck has separate calls for
+    # the shadow on the ground and the visible cloud banks above the weather.
+    page.evaluate("""() => {
+        const w=PassageWorld, deck=cloudDeck
+        const original=[deck.render,airLayer.paint,w.sky,w.travel]
+        const order=[]
+        const wrap=(fn,key)=>(...args)=>{order.push(key);return fn(...args)}
+        try {
+            const from=state.location,to='Urdavel',plan=playerPlan(from,to,'ferry')
+            showPortLedger(false)
+            state.travel={...plan,from,to,mode:'ferry',hrs:quotePlan(plan).hrs,
+                animMs:4000000,start:performance.now(),clockProgress:0}
+            paintMapFrame(city())
+            deck.render=(...args)=>{
+                order.push(args[2]?'shadow':'clouds')
+                return original[0](...args)
+            }
+            airLayer.paint=wrap(original[1],'mist')
+            w.sky=wrap(original[2],'weather')
+            w.travel=wrap(original[3],'player')
+            for(const cinema of [false,true]){
+                if(cinema)el('voyageStart').click()
+                order.length=0
+                paintMapFrame(city())
+                if(w.cinematic()!==cinema||order.join()!=='shadow,mist,weather,clouds,player')
+                    throw Error('Unexpected weather order in '+(cinema?'cinema':'chart')+' '+order)
+            }
+        } finally {
+            ;[deck.render,airLayer.paint,w.sky,w.travel]=original
+            el('voyageStop').click()
+            state.travel=null
+        }
+    }""")
+
+
 def check_weather(page):
     js = page.evaluate
     page.click(".seaMenu .gilded")
@@ -151,6 +187,7 @@ def check_weather(page):
     js("setTab('route');state.tickets.ferry=0;refresh()")
     page.click('[data-river-ferry="Serevash"]')
     expect(page.locator(".primaryFare")).to_contain_text("ferry ticket")
+    check_cloud_order(page)
     assert js("el('ledger').scrollWidth <= el('ledger').clientWidth + 1")
 
 

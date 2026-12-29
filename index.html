@@ -5738,13 +5738,14 @@ const {left,top,scale}=center.view;
   const projectedPlayer=projectPoint(pp,center,g);
   const hasClouds=showChartClouds();
   const beneath=!film&&hasClouds&&!chartPrefs.clearNames?drawCities(center,g,true):null;
+  // Cloud opacity also occludes the close precipitation and lightning pass.
+  world?.sky();
   if(hasClouds)cloudDeck.render(center.view,chartWeatherLayer.phase);
   if(!film&&hasClouds&&chartPrefs.clearNames&&chartPrefs.cloudOpacity>85){
    // Reuse the route sheet to preserve line contrast through thick banks.
    ctx.save();ctx.globalAlpha=.4*Math.min(1,(chartPrefs.cloudOpacity-85)/115);
    blitRoutes(center);ctx.restore();
   }
-  world?.sky();
   if(!world?.travel(projectedPlayer))drawPlayer(center,g,pp)
   if(!film){
    const exclusions=paintTrafficNames(beneath||drawCities(center,g,true),projectedPlayer);
@@ -16668,6 +16669,9 @@ function plume(x,y,dx,dy,k=1,count=12){
 function travel(P){
  if(!film||!trip||!P)return false
  enter()
+ const vignette=a.createRadialGradient(W/2,H/2,min(W,H)*.29,W/2,H/2,hypot(W,H)*.55)
+ vignette.addColorStop(0,'#06142300');vignette.addColorStop(1,'#0211209a')
+ rect(vignette,0,0,W,H)
  a.translate(P.x/dpr,P.y/dpr);a.rotate(facing)
  a.shadowColor='#061b20cc';a.shadowBlur=4*dpr
  shape('#102931','M14 0 L-9 8 L-6 0 L-9 -8 Z','#f9e7b8',1.45)
@@ -17025,11 +17029,6 @@ function sky(){
  if(chartPrefs.weatherOverlays&&quality>0&&chartPrefs.storm>0)weatherFront()
  if(chartPrefs.weatherEvents&&quality>0&&chartPrefs.storm>0)weatherEvents()
  else bolt=null
- if(film){
-  const vignette=a.createRadialGradient(W/2,H/2,min(W,H)*.29,W/2,H/2,hypot(W,H)*.55)
-  vignette.addColorStop(0,'#06142300');vignette.addColorStop(1,'#0211209a')
-  rect(vignette,0,0,W,H)
- }
  leave()
 }
 
