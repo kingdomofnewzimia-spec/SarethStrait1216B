@@ -2173,7 +2173,7 @@ for(let k=0;k<3;k++)out[j+k]=defaultAtlas[j+k]*contour;
 function buildAtlasControls(){
 const host=document.createElement('section');
   host.id='tab-chart';host.className='page tabPage hidden';
-  host.innerHTML='<h2>Chart room</h2><div class="atlasControls"></div><p>The gold diamond marks your destination. A gold arrow points toward it when it is off the chart.</p>';
+  host.innerHTML='<h2>Chart room</h2><div class="atlasControls"></div><p>Watch for clouds gathering on west-facing slopes and for clearer skies behind the peaks. After a shower the ground stays wet, while snow lingers on the high passes. The gold diamond marks your destination. A gold arrow points toward it when it is off the chart.</p>';
 const fields=host.querySelector('.atlasControls');
 const skyPanel=document.createElement('section');
 skyPanel.id='mapWeather';
@@ -4939,12 +4939,13 @@ return .5+.28*Math.cos(wave)+.135*Math.cos(3*v-u+.65*Math.sin(u*2))+.098*Math.si
 function weatherLevel(p){return p>.763?'Red':p>.627?'Orange':p>.397?'Yellow':'Green'}
 function skyReport(place,ahead=0,point=place){
 const drift=skyFlow(ahead),p=pressureBand(point.x-drift.x,point.y-drift.y);
-const cold=/^(snowholme|normark|morovian_highlands)$/.test(place.region);
-const wet=/^(haifan_wetland|odiferae|nsj|gloom|southern_coast)$/.test(place.region);
-const dry=place.region==='desert_basin',severity=weatherLevel(p);
+const f=airLayer.terrain(point.x,point.y)
+const cold=f.snow>.5, dry=f.dust>.5, severity=weatherLevel(p)
+const wet=f.water||f.shore>.55||/^(haifan_wetland|odiferae|nsj|gloom|southern_coast)$/.test(place.region);
 const names=cold?['Clear','High cloud','Snow showers','Heavy snow']:dry?['Clear','Dry haze','Blowing dust','Dust storm']:wet?['Fair','Low mist','Steady rain','Heavy rain']:['Fair','Broken cloud','Showers','Squalls'];
-const strength=Math.max(0,Math.min(1,(p-.59)*3.3));
-return {severity,name:names[{Green:0,Yellow:1,Orange:2,Red:3}[severity]],rain:cold||dry?0:strength,snow:cold?strength:0,dust:dry?strength:0,fog:wet?Math.max(0,Math.min(.9,(p-.32)*2.3)):Math.max(0,(p-.56)*.8)};
+const strength=airLayer.fall(p,f),mix=Math.min(f.snow,f.rain)>.20&&strength>.13
+const fog=(wet?Math.max(0,Math.min(.9,(p-.32)*2.3)):Math.max(0,(p-.56)*.8))*(1-.75*f.lee)
+return {severity,name:mix?'Rain and snow':names[{Green:0,Yellow:1,Orange:2,Red:3}[severity]],rain:strength*f.rain,snow:strength*f.snow,dust:strength*f.dust,fog};
 }
 // The nearest town is the reference for the outlook, even in a clear view.
 function updateSkyReading(place){
@@ -5122,6 +5123,7 @@ for(const pic of [scud,high]){
 }
   setTimeout(chunk,0)
 }
+const deck=document.createElement('canvas'),layer=deck.getContext('2d')
 function render(v,phase,shadowOnly=false){
 if(!showChartClouds())return;
 if(!ready){build();return}
@@ -5129,17 +5131,26 @@ const opacity=Math.min(1,Math.max(0,(performance.now()-readyAt)/1700));
 const strength=Math.min(1,chartPrefs.cloudOpacity/100)*opacity*opacity*(3-2*opacity);
 const level=chartPrefs.detail,drift=skyFlow(),extra=Math.max(0,(chartPrefs.cloudOpacity-100)/150);
 const {night,twilight,sunX,sunY}=frameLight;
-function tile(pic,dx,dy,span,alpha){
- const scale=v.scale*span/pic.width;
- // Interpolate at the true subpixel drift instead of snapping every frame.
- const left=v.left+dx*v.scale,top=v.top+dy*v.scale*(v.cos??1);
- ctx.save();
- ctx.globalAlpha=Math.min(1,alpha*strength);
- ctx.translate(left,top);ctx.scale(scale,scale*(v.cos??1));
- if(!patterns.has(pic))patterns.set(pic,ctx.createPattern(pic,'repeat'));
- ctx.fillStyle=patterns.get(pic);
- ctx.fillRect(-left/scale,-top/scale/(v.cos??1),canvas.width/scale,canvas.height/scale/(v.cos??1));
- ctx.restore()
+function tile(pic,dx,dy,span,alpha,cap=false){
+ const scale=v.scale*span/pic.width,cos=v.cos??1;
+ const left=v.left+dx*v.scale,top=v.top+dy*v.scale*cos;
+ const cut=pic!==high&&v.cos&&level
+ const target=cut?layer:ctx
+ if(cut){
+  if(deck.width!==canvas.width||deck.height!==canvas.height){deck.width=canvas.width;deck.height=canvas.height}
+  layer.clearRect(0,0,deck.width,deck.height)
+ }
+ target.save()
+ if(!cut)target.globalAlpha=Math.min(1,alpha*strength)
+ target.translate(left,top);target.scale(scale,scale*cos)
+ if(!patterns.has(pic))patterns.set(pic,target.createPattern(pic,'repeat'))
+ target.fillStyle=patterns.get(pic)
+ target.fillRect(-left/scale,-top/scale/cos,canvas.width/scale,canvas.height/scale/cos)
+ target.restore()
+ if(cut){
+  airLayer.cloudMask(layer,v,cap)
+  ctx.save();ctx.globalAlpha=Math.min(1,alpha*strength);ctx.drawImage(deck,0,0);ctx.restore()
+ }
 }
 ctx.save();ctx.imageSmoothingEnabled=true;ctx.imageSmoothingQuality='medium';
 const x=drift.x+2*Math.sin(phase*.24),y=drift.y+1.5*Math.sin(phase*.17);
@@ -5167,6 +5178,7 @@ if((extra||blue||amber)&&tone!==key){
  b.restore();patterns.delete(tinted);tone=key
 }
   tile(extra||blue||amber?tinted:low,x,y,N,1-night*.25);
+  if(level&&v.cos&&airLayer.hasLift())tile(extra||blue||amber?tinted:low,x,y,N,.93*(1-night*.38),true);
 if(level&&chartPrefs.cirrus)tile(high,drift.x*2+phase*1.3,drift.y*2+phase*.26,384,(level===2?.44:.29)*(1-.65*night));
   ctx.restore()
 }
@@ -5176,7 +5188,7 @@ return {build,render}
 
 const airLayer=(()=>{
 const sheet=document.createElement('canvas'),brush=sheet.getContext('2d');
-const mistSheet=document.createElement('canvas'),mixMist=mistSheet.getContext('2d');
+const mistSheet=document.createElement('canvas');
 let frame,last=-Infinity,ox,oy,step,stamp;
 
 const cols=Math.ceil(MAP_W/12),rows=Math.ceil(MAP_H/12),climate=new Uint8Array(cols*rows)
@@ -5200,49 +5212,175 @@ function climateMix(x,y){
  return {dust,snow,rain:Math.max(0,1-dust-snow)}
 }
 const clip=x=>Math.max(0,Math.min(1,x));
-function paint(v,now,phase,d){
-if(!heightData||!chartPrefs.detail||!chartPrefs.groundMist)return;
-const quality=chartPrefs.detail,{night,dawn}=frameLight;
-const stride=Math.max(1,Math.ceil(Math.max(canvas.width,canvas.height)/(quality===2?182:132)/v.scale));
-const unit=stride*v.scale,x=-v.left/unit,y=-v.top/unit/v.cos;
-const w=Math.ceil(canvas.width/unit)+10,h=Math.ceil(canvas.height/unit/v.cos)+10;
-const key=[stride,w,h,chartPrefs.sunCycle,chartPrefs.night,Math.round(night*24),Math.round(dawn*24),state.seed].join('/');
-if(stamp!==key||now<last||now-last>240||x<ox+1||x>ox+7||y<oy+1||y>oy+7){
-if(!frame||sheet.width!==w||sheet.height!==h){
-    sheet.width=mistSheet.width=w;sheet.height=mistSheet.height=h;frame=brush.createImageData(w,h)
+// Follow the prevailing wind in skyFlow. These are survey heights, never the
+// exaggerated heights set by the camera. A rising parcel cools on approach,
+// then dries out as it descends behind the highest ridge it has crossed.
+const smooth=t=>{t=clip(t);return t*t*(3-2*t)}
+function terrain(x,y){
+ const height=ReliefMap.height,z=height(x,y)
+ const near=height(x-9,y-2.58),up=height(x-24,y-6.88),far=height(x-54,y-15.47)
+ const ahead=height(x+10,y+2.86)
+ const rise=.55*(z-near)+.27*(z-up)+.42*(ahead-z)
+ const barrier=Math.max(near-z-1,(up-z)*.89-2,(far-z)*.64-3)
+ const lift=smooth(rise/6),lee=smooth(barrier/9)*(1-.76*lift)
+ const valley=smooth(((near+ahead+height(x,y-10)+height(x,y+10))*.25-z)/6)
+ const i=Math.max(0,Math.min(MAP_W-1,Math.floor(x)))+MAP_W*Math.max(0,Math.min(MAP_H-1,Math.floor(y)))
+ const coast=shoreGrid?bankDistance(i):heightData?.[i]?-15:15
+ const water=coast>0,shore=1-smooth(Math.abs(coast)/12)
+ const mix=climateMix(x,y)
+ const snowline=7+9*clip(y/MAP_H)
+ const alpine=smooth((z-snowline+3)/7)
+ const dust=water?0:mix.dust*(1-alpine)*smooth(-coast/4)
+ const snow=(1-dust)*Math.max(alpine,mix.snow*(water?.74:1))
+ return {z,lift,lee,valley,water,shore,dust,snow,rain:1-dust-snow}
 }
-   stamp=key;ox=Math.floor(x)-4;oy=Math.floor(y)-4;last=now;step=stride;
-const pixels=frame.data;
-for(let j=0,k=0;j<h;j++)for(let i=0;i<w;i++,k+=4){
-const u=(ox+i)*step,l=(oy+j)*step;
-    pixels[k+3]=0;
-if(u<9||l<9||u>=MAP_W-9||l>=MAP_H-9)continue;
-const n=l*MAP_W+u,z=heightData[n],east=heightData[n+8],west=heightData[n-8],north=heightData[n-8*MAP_W],south=heightData[n+8*MAP_W];
-const coast=z?!(east&&west&&north&&south):!!(east||west||north||south);
-const hollow=z?clip(((east+west+north+south)*.25-z)/20):0;
-const p=pressureBand(u-d.x,l-d.y),storm=clip((p-.6)*3.2);
-const {dust:sand,snow}=z?climateMix(u,l):{dust:0,snow:0};
-const ribbon=.5+.5*Math.sin(.09*u+.19*l+.9*Math.sin(.14*l-.03*u)-phase*.28);
-const valley=(.17*clip(1-z/65)+.52*hollow)*(z?1:0)+(coast?.6:0);
-const fog=(1-.88*sand)*valley*(.26+dawn*.86+night*.16)*clip((p-.23)*2.6)*(.52+.48*ribbon);
-const streaks=(1-sand)*Math.cos(.22*u-.084*l-phase*.47)+sand*Math.cos(.06*u+.32*l-phase*.71);
-const curtain=storm*(.11+.21*ribbon)*(.58+.42*streaks);
-const mix=curtain/(fog+curtain+.001);
-    pixels[k]=219-(113-107*sand-84*snow)*mix-94*night+22*dawn;
-    pixels[k+1]=227-(97-45*sand-76*snow)*mix-82*night-12*dawn;
-    pixels[k+2]=230-(77+25*sand-69*snow)*mix-60*night-32*dawn;
-    pixels[k+3]=Math.min(136,255*(fog+curtain))
+function fall(p,f){
+ return clip((p-.59)*3.3+.42*f.lift*smooth((p-.35)/.29))*(1-.74*f.lee)
 }
-   brush.putImageData(frame,0,0)
-   // Soften coastal fog on its small grid, never blur the map or its labels.
-   mixMist.clearRect(0,0,w,h)
-   mixMist.filter='blur(1.12px)'
-   mixMist.drawImage(sheet,0,0)
+// Invert the same north-up projection used for towns and paths. Fill nearer
+// faces last so valley mist cannot be seen through a mountain in front of it.
+let projection='',scan
+const pitch=2,nx=Math.ceil(MAP_W/pitch)+1,ny=Math.ceil(MAP_H/pitch)+1
+function surfaceRows(v){
+ const k=[v.angle,v.gain,ReliefMap.active()].join('/')
+ if(k===projection)return
+ projection=k
+ if(!v.sin){scan=null;return}
+ scan=new Float32Array(nx*ny)
+ const lift=v.sin*v.gain/v.cos
+ for(let x=0;x<nx;x++){
+  let last=0
+  for(let y=0;y<ny;y++){
+   const py=y*pitch
+   const end=y===ny-1?ny:Math.max(0,Math.round(y+1-ReliefMap.height(x*pitch,py)*lift/pitch))
+   for(let j=last;j<end;j++)scan[j*nx+x]=py
+   last=end
+  }
+ }
 }
-  ctx.save();ctx.globalAlpha=chartPrefs.storm/100;ctx.imageSmoothingEnabled=true;ctx.imageSmoothingQuality='high';
-  ctx.drawImage(mistSheet,v.left+(ox-.5)*unit,v.top+(oy-.5)*unit*v.cos,w*unit,h*unit*v.cos);ctx.restore()
+function groundY(x,y){
+ if(!scan)return y
+ const u=Math.min(nx-1.001,Math.max(0,x/pitch)),v=Math.min(ny-1.001,Math.max(0,y/pitch))
+ const i=Math.floor(u)+nx*Math.floor(v),a=u%1,b=v%1
+ return (scan[i]*(1-a)+scan[i+1]*a)*(1-b)+(scan[i+nx]*(1-a)+scan[i+nx+1]*a)*b
 }
-return {paint,climateMix}
+const screen=()=>document.createElement('canvas')
+const mask=screen(),uplift=screen(),surface=screen()
+let grid,area,maskFrame,capFrame,coat,peak
+// The front repeats every 768 survey units. Cache its broad waves, keeping
+// the finer detail in the cloud artwork. The local forecast stays analytic.
+const side=192,band=new Float32Array(side*side)
+let source,tiles=[],tileKey
+function bandAt(x,y){
+ const u=x*.25+384,v=y*.25+384,i=Math.floor(u)%side,j=Math.floor(v)%side
+ const r=(i+1)%side,t=j*side,b=(j+1)%side*side,f=u%1,g=v%1
+ return (band[t+i]*(1-f)+band[t+r]*f)*(1-g)+(band[b+i]*(1-f)+band[b+r]*f)*g
+}
+function prepare(v,now,phase,d){
+ if(!heightData)return
+ surfaceRows(v)
+ const quality=chartPrefs.detail,{night,dawn}=frameLight
+ const over=chartPrefs.weatherOverlays,clouds=showChartClouds()
+ const stride=Math.max(1,Math.ceil(Math.max(canvas.width,canvas.height)/(quality===2?196:quality?148:94)/v.scale))
+ const unit=stride*v.scale,x=-v.left/unit,y=-v.top/unit/v.cos
+ const w=Math.ceil(canvas.width/unit)+14,h=Math.ceil(canvas.height/unit/v.cos)+14
+ const key=[projection,stride,w,h,quality,over,clouds,chartPrefs.groundMist,Math.round(night*24),Math.round(dawn*24),state.seed].join('/')
+ if(source!==pressureBand){
+  source=pressureBand;stamp=null
+  for(let j=0;j<side;j++)for(let i=0;i<side;i++)band[i+j*side]=pressureBand(i*4,j*4)
+ }
+ if(stamp!==key||now<last||now-last>(quality===2?240:360)||Math.abs(d.x-area.dx)>.7||Math.abs(d.y-area.dy)>.7||x<ox+1||x>ox+11||y<oy+1||y>oy+11){
+  if(!frame||sheet.width!==w||sheet.height!==h){
+   for(const c of [sheet,mistSheet,mask,uplift,surface]){c.width=w;c.height=h}
+   frame=new ImageData(w,h);maskFrame=new ImageData(w,h);capFrame=new ImageData(w,h);coat=new ImageData(w,h)
+   grid=new Float32Array(w*h*3)
+  }
+  stamp=key;ox=Math.floor(x)-6;oy=Math.floor(y)-6;last=now;step=stride
+  area={dx:d.x,dy:d.y,w,h}
+  // A rolling window of profiles reuses the overlapping cells on a pan.
+  const terrainKey=[projection,w,h,step].join('/')
+  if(tileKey!==terrainKey){tiles=new Array(w*h);tileKey=terrainKey}
+  const pixels=frame.data,base=coat.data
+  peak={rain:0,snow:0,dust:0,lift:0}
+  for(let j=0,k=0,q=0;j<h;j++)for(let i=0;i<w;i++,k+=4,q+=3){
+   const col=ox+i,row=oy+j,u=col*step
+   const index=((row+h)%h)*w+(col+w)%w
+   let f=tiles[index]
+   if(!f||f.col!==col||f.row!==row){
+    const l=groundY(u,row*step)
+    f=tiles[index]=terrain(u,l)
+    f.col=col;f.row=row;f.l=l
+    f.phase=.09*u+.19*l+.9*Math.sin(.14*l-.03*u)
+   }
+   const {l,lift,lee,z,shore,water,valley,dust:sand,snow}=f
+   const p=bandAt(u-d.x,l-d.y),storm=fall(p,f)
+   const rain=grid[q]=storm*f.rain,ice=grid[q+1]=storm*snow,dust=grid[q+2]=storm*sand
+   peak.rain=Math.max(peak.rain,rain);peak.snow=Math.max(peak.snow,ice);peak.dust=Math.max(peak.dust,dust)
+   if(!over)continue
+   // A moist flow condenses on the windward face. Only low banks break
+   // around summits. The thin cirrus sheet crosses the entire range.
+   const moist=smooth((p-.28)/.45)*(1-.88*sand)
+   if(clouds){
+    const summit=smooth((z-10-9*moist)/12)
+    maskFrame.data[k+3]=255*(1-.71*lee)*(1-.84*summit)*(1-.54*sand)
+    capFrame.data[k+3]=255*moist*lift*(1-lee)*(1-summit)
+    peak.lift=Math.max(peak.lift,capFrame.data[k+3])
+   }
+   // Reconstruct recent precipitation from the same front at earlier hours.
+   // The ground can stay wet or white after a passing shower, even after reload.
+   const past=water?0:.36*storm+.4*fall(bandAt(u-d.x+5.55,l-d.y+1.59),f)+.24*fall(bandAt(u-d.x+16.65,l-d.y+4.77),f)
+   const damp=past*f.rain,cover=past*snow
+   const amount=.26*damp+cover*(.35+.24*clip(z/12))
+   const pale=cover/(cover+damp+.0001)
+   base[k]=9+211*pale;base[k+1]=38+196*pale;base[k+2]=49+192*pale
+   base[k+3]=255*amount
+   const ribbon=.5+.5*Math.sin(f.phase-phase*.28)
+   const pool=shore*.71+(water?0:.18*clip(1-z/6)+.86*valley)
+   const fog=pool*(.26+dawn*.93+night*.16)*moist*(.52+.48*ribbon)
+   const streaks=(1-sand)*Math.cos(.22*u-.084*l-phase*.47)+sand*Math.cos(.06*u+.32*l-phase*.71)
+   const curtain=storm*(.16+.25*ribbon)*(.67+.33*streaks)
+   const mist=quality&&chartPrefs.groundMist?fog:0
+   const band=quality&&chartPrefs.groundMist?curtain:.13*storm
+   const mix=band/(mist+band+.001)
+   pixels[k]=219-(135-120*sand-84*snow)*mix-94*night+22*dawn
+   pixels[k+1]=227-(118-58*sand-76*snow)*mix-82*night-12*dawn
+   pixels[k+2]=230-(90+25*sand-69*snow)*mix-60*night-32*dawn
+   pixels[k+3]=Math.min(144,255*(mist+band))
+  }
+  if(over){
+   function soften(pic,data,blur){
+    brush.putImageData(data,0,0)
+    const c=pic.getContext('2d');c.clearRect(0,0,w,h);c.filter='blur('+blur+'px)';c.drawImage(sheet,0,0)
+   }
+   soften(mistSheet,frame,1.02)
+   surface.getContext('2d').putImageData(coat,0,0)
+   if(clouds){soften(mask,maskFrame,1.12);soften(uplift,capFrame,1.26)}
+  }
+ }
+ const left=v.left+(ox-.5)*unit,top=v.top+(oy-.5)*unit*v.cos
+ area.rect=[left,top,w*unit,h*unit*v.cos]
+ area.unit=unit;area.dyUnit=unit*v.cos
+}
+function at(x,y,kind){
+ if(!area)return 0
+ const {w,h,rect,unit,dyUnit}=area
+ const u=(x-rect[0])/unit-.5,v=(y-rect[1])/dyUnit-.5
+ if(u<0||v<0||u>=w-1||v>=h-1)return 0
+ const i=(Math.floor(u)+Math.floor(v)*w)*3+(kind==='snow'?1:kind==='dust'?2:0)
+ const a=u%1,b=v%1,j=i+w*3
+ return (grid[i]*(1-a)+grid[i+3]*a)*(1-b)+(grid[j]*(1-a)+grid[j+3]*a)*b
+}
+function paint(){
+ if(!area)return
+ ctx.save();ctx.globalAlpha=chartPrefs.storm/100;ctx.imageSmoothingEnabled=true
+ ctx.drawImage(surface,...area.rect);ctx.drawImage(mistSheet,...area.rect);ctx.restore()
+}
+function cloudMask(c,v,cap){
+ if(!area||!v.cos)return
+ c.save();c.globalCompositeOperation='destination-in';c.globalAlpha=1
+ c.drawImage(cap?uplift:mask,...area.rect);c.restore()
+}
+return {prepare,paint,terrain,fall,at,cloudMask,hasLift:()=>peak?.lift>12,peak:kind=>peak?.[kind]||0}
 })();
 function paintChartWeather(center,pp,now){
 const layer=chartWeatherLayer;
@@ -5256,27 +5394,18 @@ if(!still&&layer.last!==null)layer.phase+=Math.max(0,Math.min(.4,(now-layer.last
 const t=layer.phase;
 if(showChartClouds())cloudDeck.render(center.view,t,true);
 if(!events||still)clearChartEvents();
-const d=skyFlow();
- if(overlays)airLayer.paint(center.view,now,t,d);
+
+ if(overlays)airLayer.paint();
 const gust=still?0:(window.PassageWorld?.gust()??0)*.19;
 const slope=.25+gust;
  ctx.save();
-if(overlays)for(const c of CITIES){
-const x=left+c.x*scale,y=top+ReliefMap.mapY(c.x,c.y)*scale,r=Math.min(310*dpr,80*scale);
-if(x< -r||x>w+r||y< -r||y>h+r)continue;
-const sky=skyReport(c);
-if(sky.fog>.003){
-   ctx.globalAlpha=power*sky.fog*(chartPrefs.groundMist&&chartPrefs.detail?.22:.34);
-const g=ctx.createRadialGradient(x,y,0,x,y,r);
-   g.addColorStop(0,c.region==='desert_basin'?'#daac76':'#dce7e6');g.addColorStop(1,'rgba(212,227,235,0)');
-   ctx.fillStyle=g;ctx.fillRect(x-r,y-r,2*r,2*r)
-}
-}
+
 if(events&&!still&&power>0){
  const local=window.PassageWorld?.currentWeather()||skyReport(chartWeatherCity(pp),0,pp);
  layer.rain=local.rain;layer.snow=local.snow;layer.dust=local.dust;
  const count=Math.min(chartDrops.length,Math.ceil(w*h/(dpr*dpr*(chartPrefs.detail===0?5800:2600))))
- const localShare=Math.max(0,Math.min(.82,(scale/dpr-.7)*.38))
+ const localShare=Math.max(0,Math.min(.35,(scale/dpr-.7)*.16))
+ const player=projectPoint(pp,center,globe())
  for(const kind of ['rain','snow','dust']){
   const rain=kind==='rain',snow=kind==='snow'
   ctx.lineWidth=(rain?.92:1.25)*dpr;ctx.lineCap='round'
@@ -5286,13 +5415,11 @@ if(events&&!still&&power>0){
    const y=(v*(h+20*dpr)+t*speed)%(h+20*dpr)-10*dpr
    const sway=rain?4:snow?13:22
    const x=((u*w+t*speed*(rain?.31:snow?.66:13)+Math.sin(t*.78+v*12)*sway*dpr+gust*speed*.54)%w+w)%w
-   const mx=(x-left)/scale,my=(y-top)/scale/center.view.cos,p=pressureBand(mx-d.x,my-d.y)
-   const far=Math.min(1,Math.max(0,(p-.59)*3.3))
+   const far=airLayer.at(x,y,kind)
    if(!far&&!local[kind])continue
-   const falloff=Math.max(0,1-Math.hypot(mx-pp.x,my-pp.y)/190)
+   const falloff=Math.max(0,1-Math.hypot(x-player.x,y-player.y)/(75*scale))
    const near=localShare*falloff*falloff*(3-2*falloff)
-   if(local[kind]*near+far*(1-near)<=z*.78)continue
-   const intensity=local[kind]*near+far*(1-near)*(far?airLayer.climateMix(mx,my)[kind]:0)
+   const intensity=far*(1-near)+local[kind]*near*(kind==='dust'?Math.min(1,far*12):1)
    const fade=Math.max(0,Math.min(1,(intensity-z*.78)/.22))
    if(!fade)continue
    ctx.globalAlpha=power*(rain?.64:snow?.9:.54)*fade*fade*(3-2*fade)
@@ -5582,6 +5709,7 @@ function paintMapFrame(pp){
   world?.start(pp);
 const center=mapToLonLat(pp),g=globe();center.view=chartView(pp);
   ReliefMap.use(center.view);
+  if(chartPrefs.weatherOverlays||chartPrefs.weatherEvents)airLayer.prepare(center.view,performance.now(),chartWeatherLayer.phase,skyFlow());
   ctx.save();ctx.clearRect(0,0,canvas.width,canvas.height);
 const bg=ctx.createRadialGradient(canvas.width/2,canvas.height/2,0,canvas.width/2,canvas.height/2,Math.max(canvas.width,canvas.height)*.7);
   bg.addColorStop(0,'#101827');bg.addColorStop(1,'#020407');ctx.fillStyle=bg;ctx.fillRect(0,0,canvas.width,canvas.height);
@@ -6094,9 +6222,10 @@ const hazard={
 }[tr.mode]||['Water has cut a deep rut across the road. Your driver stops to check the ground.','local guides','Your load could shift and knock you off the road.'];
 const warningPlace=conditionFor(info.to).weather===info.cond.weather?info.to:info.from;
 const pattern=skyReport(warningPlace);
-if(pattern.snow>0)hazard[0]='Snow is drifting across the approach to '+warningPlace.name+'. The crew stops to check the markers.';
-if(pattern.dust>0)hazard[0]='A wall of blowing dust has hidden the landmarks near '+warningPlace.name+'. The crew stops until the route is visible.';
-const weatherScene=pattern.dust>0?1:pattern.snow>0?0:({railroad:3,ferry:4,skybridge:5}[tr.mode]??2);
+const sandstorm=pattern.dust>Math.max(pattern.snow,pattern.rain||0),blizzard=pattern.snow>(pattern.rain||0)&&!sandstorm;
+if(blizzard)hazard[0]='Snow is drifting across the approach to '+warningPlace.name+'. The crew stops to check the markers.';
+if(sandstorm)hazard[0]='A wall of blowing dust has hidden the landmarks near '+warningPlace.name+'. The crew stops until the route is visible.';
+const weatherScene=sandstorm?1:blizzard?0:({railroad:3,ferry:4,skybridge:5}[tr.mode]??2);
 return {kind:'Weather warning',weatherScene,title:severe?'The crossing is closed':'Bad weather ahead',body:hazard[0]+' '+(severe?'The next safe departure is six hours away.':'The crew will check the route again in three hours.'),options:[
     {label:'Wait for clearance',desc:'Give the crew time to check the route safely.',effect:{fatigue:2,cash:-Math.round(6+tr.km*.004),rep:1,delay:severe?6:3}},
     {label:'Press on now',desc:hazard[2],effect:{health:severe?-10:-6,fatigue:severe?9:6,cash:-Math.round(4+tr.km*.002),rep:-1,delay:1}},
@@ -16007,13 +16136,13 @@ function ground(v){
  enter()
  if(ReliefMap.active()){
   const winter=chartPrefs.sunCycle?max(0,-cos(season)):0
-  ReliefMap.render(a,v,{wet,snow:max(.31*winter,.79*white),fall:chartPrefs.sunCycle?max(0,-sin(season))*.4:0,storm:rough})
+  ReliefMap.render(a,v,{wet:0,snow:.31*winter,fall:chartPrefs.sunCycle?max(0,-sin(season))*.4:0,storm:0})
   if(quality>0&&chartPrefs.sunCycle)landLight(true)
  }else{
  if(pref.detail&&quality>0&&v.scale>1.08)terrain.paint()
  else{terrain.reset();baseTerrain()}
  if(quality>0&&S>.86&&(chartPrefs.sunCycle||wet>.08||white>.08))landLight()
- terrainLight.paint(a,X,Y,S,frameLight,rough)
+ terrainLight.paint(a,X,Y,S,frameLight,0)
  }
  if(chartPrefs.waterMotion&&motion){
   waterField??=mapWater()
@@ -16021,7 +16150,7 @@ function ground(v){
   a.save();a.scale(1,v.cos);Y/=v.cos;H/=v.cos
   waterGlints()
   if(quality>0&&S>1.18)wavelets()
-  if(quality&&chartPrefs.weatherEvents&&weather.rain>0)rainRings()
+  if(quality&&chartPrefs.weatherEvents&&airLayer.peak('rain')>0)rainRings()
   a.restore();Y=top;H=extent
  }
  // Preserve original narrow delta waterways.
@@ -16319,9 +16448,8 @@ function landLight(geometry=false){
  }
  const winter=chartPrefs.sunCycle?max(0,-cos(season)):0,autumn=chartPrefs.sunCycle?max(0,-sin(season)):0
  if(!geometry){
- coatLandscape('autumn',.39*autumn*(1-white))
- coatLandscape('wet',.23*wet*(1-white))
- coatLandscape('snow',max(.31*winter,.79*white))
+ coatLandscape('autumn',.39*autumn)
+ coatLandscape('snow',.31*winter)
  }
  a.globalAlpha=1
  if(twilight>.02){
@@ -16391,7 +16519,7 @@ function watercourses(){
    }
    a.restore()
   }
-  if(chartPrefs.weatherEvents&&weather.rain>0){
+  if(chartPrefs.weatherEvents&&airLayer.peak('rain')>0){
    a.setTransform(dpr,0,0,dpr,0,0)
    rainRings(true)
   }
@@ -16505,7 +16633,7 @@ function wavelets(){
 // Draw rain impacts below the riverbanks. The delta pass already has a
 // channel clip, while the open chart must fit the full ellipse on water.
 function rainRings(clipped=false){
- const weight=limit(weather.rain*chartPrefs.storm/100)
+ const weight=limit(airLayer.peak('rain')*chartPrefs.storm/100)
  if(weight<.001)return
  const count=quality===2?189:83
  a.save();a.strokeStyle='#e9fff8';a.lineWidth=.87
@@ -16515,7 +16643,7 @@ function rainRings(clipped=false){
   const n=i+43,f=fract(t*1.83+seed(n*9)*3),px=seed(n+118)*W,py=seed(n+288)*H
   const fade=clipped?1:limit((waterRoom((px-X)/S,(py-Y)/S)-5*f-.85)*.5)
   if(!fade)continue
-  a.globalAlpha=.62*(1-f)*opacity*fade
+  a.globalAlpha=.62*(1-f)*fade*ramp(0,.27,airLayer.at(px*dpr,py*dpr*(clipped?1:view.cos),'rain')*chartPrefs.storm/100-.73*i/count)
   a.beginPath();a.ellipse(px,py,5*f+.4,2*f+.23,0,0,tau);a.stroke()
  }
  a.restore()
@@ -16763,12 +16891,18 @@ function sunshaft(){
 }
 function lightning(){
  if(!motion||!pref.flashes||!quality||!chartPrefs.weatherEvents){bolt=null;return}
- const active=weather.rain>.57&&weather.rain*chartPrefs.storm/100>.23
+ const active=airLayer.peak('rain')>.57&&airLayer.peak('rain')*chartPrefs.storm/100>.23
  if(!active)nextStorm=max(nextStorm,now+1.15)
  if(active&&now>=nextStorm){
-  const r=rand(floor(now*7)+330),side=r()>.5?1:-1
-  const dist=.48+3.15*r()
-  bolt={x:W*(.5+side*(.08+.28*r())),y:H*(.21+(.6-.12*dist)*r()),start:now,n:floor(r()*9000),dist}
+  const r=rand(floor(now*7)+330)
+  let x,y,best=.48
+  for(let j=0;j<28;j++){
+   const u=W*(.05+.9*r()),v=H*(.15+.76*r()),wetness=airLayer.at(u*dpr,v*dpr,'rain')
+   if(wetness>best){x=u;y=v;best=wetness}
+  }
+  if(x===undefined){nextStorm=now+1;return}
+  const dist=.48+3.15*limit(hypot(x-W*.5,y-H*.5)/max(W,H)*1.7)
+  bolt={x,y,start:now,n:floor(r()*9000),dist}
   nextStorm=now+7+10*r()
   const delay=dist/.343
   thunder(delay,(bolt.x/W-.5)*1.8,dist,bolt.n%3)
@@ -16801,19 +16935,25 @@ function lightning(){
 // Each layer travels continuously at its own speed, even while transparent.
 // Blending by opacity keeps sleet, snow and windblown sand on independent paths.
 function precipitation(kind,intensity){
- const weight=limit(intensity*chartPrefs.storm/100)
+ const weight=limit(max(airLayer.peak(kind),intensity)*chartPrefs.storm/100)
  if(!motion||weight<.001)return
  const rain=kind==='rain',dust=kind==='dust',snow=kind==='snow'
  const count=quality===2?189:83
  const shift=rain?43:dust?1147:371,dx=dust?192:rain?98:22,dy=dust?7:rain?437:48
  a.save()
+ const px=X+pp.x*S,py=Y+ReliefMap.mapY(pp.x,pp.y)*S
  for(let i=0;i<count;i++){
   const opacity=ramp(0,.27,weight-.73*i/count)
   if(opacity===0)break
   const n=i+shift,z=seed(n*9),u=seed(n+118),v=seed(n*3+288)
   const x=fract(u+(t*dx+wind*11+sin(t*1.6+n)*(snow?36:6))*(.6+z)/(W+24))*(W+24)-12
   const y=fract(v+t*dy*(.6+z)/(H+24))*(H+24)-12
-  a.globalAlpha=opacity
+  const cell=airLayer.at(x*dpr,y*dpr,kind)
+  const nearby=limit(1-hypot(x-px,y-py)/(84*S))
+  const local=blend(cell,intensity,nearby*.56*(dust?limit(cell*12):1))
+  const alpha=ramp(0,.27,local*chartPrefs.storm/100-.73*i/count)
+  if(!alpha)continue
+  a.globalAlpha=alpha
   if(snow)oval('#fffcf6ba',x,y,.7+z*1.8)
   if(dust)stroke('#ffe09a8c',1,x,y,x+9+12*z,y+sin(n+t)*3)
   if(rain){
@@ -16825,11 +16965,11 @@ function precipitation(kind,intensity){
 }
 function weatherFront(){
  const {rain,dust,snow}=weather
- const dawn=chartPrefs.sunCycle&&chartPrefs.groundMist?frameLight.dawn:0
+
  const clearing=limit(wet-rain)*.76
- const veil=limit(haze*.55+clearing*.35+dawn*.54)
- const front=limit(rough+.12*weather.fog*chartPrefs.storm/100)
- const clouds=chartPrefs.realClouds?min(1,chartPrefs.cloudOpacity/100):0
+
+ const front=(film?1:.34)*limit(rough+.12*weather.fog*chartPrefs.storm/100)
+
  if(front>.002){
   const frost=snow/max(.12,rain+snow),sand=dust/max(.12,rain+snow+dust)
   const mixSky=(dark,cold,warm)=>rgb(tint(tint(dark,cold,frost),warm,sand))
@@ -16837,24 +16977,9 @@ function weatherFront(){
   rect(shade(0,0,W*.1,H,mixSky(0x0a1426,0x435568,0x814520),
    mixSky(0x0d2535,0xb4ceea,0xce8740),mixSky(0x305565,0xd2e8fe,0xe9bb77)),0,0,W,H)
   a.globalAlpha=1
-  const color=rgb(tint(0x1d2b3c,0xc2d3da,frost))
-  const cloudAlpha=front*(1-sand)*clouds*.69,dustAlpha=front*sand*.52
-  for(let i=0;i<(quality===2?24:13);i++){
-   const w=140+seed(i+34)*W*.33,span=W+2*w,y=(seed(i*13)-.57)*H
-   const drift=18*sin(t*.12+i)
-   if(cloudAlpha>.002)halo(color,fract(seed(i*3)+t*4/span)*span-w,.14*H+y*.51+drift,w,cloudAlpha,.39)
-   if(dustAlpha>.002)halo('#c5853f',fract(seed(i*3)+t*18/span)*span-w,.52*H+y*.94+drift,w,dustAlpha,.79)
-  }
+
  }
- if(veil>.003){
-  const mist=rgb(tint(tint(0xd1e4dc,0xffdfb9,gold),0xafbdc6,night))
-  for(let i=0;i<(quality===2?15:8);i++){
-   const wx=pp.x+sin(i*7.2+t*.043)*W*.5/S,wy=pp.y+(seed(i+342)-.5)*H/S
-   const valley=1-heightData[sample(wx,wy)]/240
-   const x=X+wx*S,y=Y+wy*S
-   halo(mist,x,y,W*(.29+seed(i)*.33),veil*.4*valley,.12+.12*seed(i+3))
-  }
- }
+
  const rays=limit(clearing+gold*.56)*(1-front*.83)*ramp(.26,.66,1-night)
  if(rays>.003&&chartPrefs.sunCycle){
   a.save()

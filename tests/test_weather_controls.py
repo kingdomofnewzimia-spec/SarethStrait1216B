@@ -31,6 +31,53 @@ def test_weather_controls():
             server.shutdown()
 
 
+def check_terrain_weather(page):
+    # A constant front isolates the terrain response from the moving waves.
+    page.wait_for_function("ReliefMap.active()")
+    page.evaluate("""() => {
+      const A=airLayer,check=(ok,reason)=>{if(!ok)throw Error(reason)}
+      const saved={...chartPrefs},band=pressureBand,point=currentPlayerPoint()
+      try{
+        const forecast=CITIES.map(c=>skyReport(c).severity)
+        check(CITIES.every((c,i)=>conditionFor(c).weather===forecast[i]),'regional severity')
+        let peak,wind,lee,water,desert
+        for(let y=10;y<1100;y+=9)for(let x=15;x<1320;x+=9){
+          const f=A.terrain(x,y)
+          check(Math.abs(f.rain+f.snow+f.dust-1)<1e-6,'mixed phase')
+          if(f.z>20)peak=f
+          if(f.water){check(!f.dust,'dust over water');water=f}
+          if(f.dust>.97)desert=f
+          if(f.lift>.92&&f.lee<.04)wind={x,y}
+          if(f.lee>.94&&f.lift<.03&&!f.water)lee={x,y}
+        }
+        check(peak.snow>.98&&water&&desert&&wind&&lee,'terrain samples')
+        pressureBand=()=>.72
+        const at=p=>skyReport(city(),0,p)
+        const sum=f=>f.snow+f.rain+f.dust
+        const a=at(wind),b=at(lee)
+        check(sum(a)>sum(b)+.4,'windward lift and lee drying')
+        Object.assign(chartPrefs,{terrainAngle:56,lightingStrength:3,weatherOverlays:true,weatherEvents:true})
+        check(at(wind).severity===a.severity&&sum(at(wind))===sum(a),'display settings changed weather')
+        const v=chartView(point)
+        Object.assign(v,{scale:2,left:0,top:0})
+        A.prepare(v,0,0,skyFlow())
+        const ix=90,iy=102
+        const value=()=>['snow','rain','dust'].map(k=>A.at(ix+v.left,iy+v.top,k))
+        const before=value()
+        v.left-=27;v.top-=11
+        A.prepare(v,50,0,skyFlow())
+        check(value().every((x,i)=>Math.abs(x-before[i])<1e-5),'front shifted on pan')
+        pressureBand=()=>.1
+        A.prepare(v,150,0,skyFlow())
+        check(['rain','snow','dust'].every(k=>!A.peak(k)),'clear sky precipitation')
+      }finally{
+        pressureBand=band
+        Object.assign(chartPrefs,saved)
+        paintMapFrame(point)
+      }
+    }""")
+
+
 def check_weather(page):
     js = page.evaluate
     page.click(".seaMenu .gilded")
@@ -39,6 +86,7 @@ def check_weather(page):
     page.click("#appSubmit")
     page.click("[data-first-job]")
     page.wait_for_function("mapLoaded && window.PassageWorld")
+    check_terrain_weather(page)
     page.click("#mapSetup")
     overlays = page.locator('[data-chart="weatherOverlays"]')
     events = page.locator('[data-chart="weatherEvents"]')
