@@ -28,11 +28,11 @@ PLAY_CHAPTER = r"""
  }
  if($('#studioStoryModal').hidden){setTab('journal');renderCaseJournal();click('#caseJournal [data-hunt]')}
  ok(!$('#studioStoryModal').hidden&&state.location===stops[i],'arrival '+i);
- if(i<9){
-  const plate=$('#studioStoryInner .ssPicture');
-  const cell=i===1||i===2?(stops[i]==='Temrakh'?1:2):i;
-  ok(plate?.parentNode.dataset.sceneArt==='robbery-'+cell&&plate.style.backgroundImage.includes('blob:'),'art '+i);
- }
+ const art=['stoneCourt-0',...(branch?['stoneClues-2','stoneClues-1']:['stoneClues-0','stoneClues-3']),
+  'stoneTrail-0','stoneTrail-1','stoneTrail-2','stoneTrail-3','stoneCourt-1','stoneCourt-2','stoneCourt-3'];
+ const plate=$('#studioStoryInner .stoneScene [data-scene-art]');
+ ok(plate?.dataset.sceneArt===art[i]&&plate.ariaLabel.includes(stops[i]),'scene location '+i);
+ ok(plate.querySelector('.ssPicture').style.backgroundImage.includes('blob:'),'image source '+i);
  ok($('#studioStoryInner .storyPortrait')?.dataset.identity===faces[i],'witness '+i);
  $('#studioStoryInner [data-witness]').open=true;
  if(i in inspection&&ending!==2){
@@ -58,6 +58,14 @@ PLAY_CHAPTER = r"""
   click('#studioStoryInner [data-back]');
   setTab('journal');renderCaseJournal();
   ok($('#caseJournal').querySelectorAll('[data-chapter]').length===10,'file');
+  const files=inkCases();
+  const scratch=document.createElement('div');
+  for(const [j,key] of art.entries()){
+   const saved=$('#caseJournal [data-chapter="'+j+'"] [data-scene-art]');
+   ok(saved?.dataset.sceneArt===key&&saved.ariaLabel.includes(stops[j]),'journal art '+j);
+   scratch.innerHTML=files.art(j);
+   ok(scratch.firstElementChild.outerHTML===saved.outerHTML,'evidence art '+j);
+  }
   click('#caseJournal [data-hunt]');click('#studioStoryInner [data-back]');
   ok(state.cash===balance,'replay payout');
   ok(inkCases().list.length===10&&inkCases().list.every(e=>e[1].includes('storyPortrait')),'evidence');
@@ -105,10 +113,23 @@ def test_diamond_case():
                                      openingCash=opening_cash))
         js("House.show('Evidence')")
         assert js("document.querySelectorAll('#cards .storyPortrait').length") == 10
+        assert js("""async () => {
+            const pictures = [...document.querySelectorAll('#cards [data-scene-art] .ssPicture')]
+            const urls = new Set(pictures.map(p => p.style.backgroundImage.slice(5, -2)))
+            if (pictures.length !== 10 || urls.size !== 3) return false
+            for (const url of urls) {
+                const img = new Image()
+                img.src = url
+                await img.decode()
+                if (img.naturalWidth !== 1254 || img.naturalHeight !== 1254) return false
+            }
+            return true
+        }""")
         js("flushLedger()")
         page.reload()
         page.click('#continueBtn')
         js("setTab('journal');renderCaseJournal()")
+        assert js("""document.querySelector('#caseJournal [data-chapter="1"] [data-scene-art]').dataset.sceneArt""") == 'stoneClues-2'
         assert js('state.studio.diamonds.ending.title') == 'High sun'
         assert js('state.cash') == opening_cash + 144
 
