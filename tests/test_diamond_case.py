@@ -39,6 +39,12 @@ PLAY_CHAPTER = r"""
   'stoneCourt-1','stoneCourt-2','stoneQuay-'+(ending>=2?3:2),'stoneCourt-3'];
  ok($('#studioStoryInner .studio-kicker').textContent.includes((i+1)+' / 20'),'chapter numbering');
  ok($('#studioStoryInner .stoneTip [data-study]'),'field notes');
+ const sceneText=$('#studioStoryInner .stoneScene').textContent;
+ const decisionText=$('#studioStoryInner [data-decisions]').textContent;
+ ok(!/undefined|\bnull\b|NaN/.test(sceneText+decisionText),'incomplete chapter '+i);
+ if(id===0)ok(sceneText.includes('twelve')&&sceneText.includes('bank'),'opening stakes');
+ if(id===7)ok(decisionText.includes(ending===2?'Kick the shutters':'Shoot the latch'),'shutter choice');
+ if(id===9)ok(decisionText.includes('bribe')&&decisionText.includes('gunfight'),'clear endings');
  const plate=$('#studioStoryInner .stoneScene [data-scene-art]');
  ok(plate?.dataset.sceneArt===art[i]&&plate.ariaLabel.includes(stops[i]),'scene location '+i);
  ok(plate.querySelector('.ssPicture').style.backgroundImage.includes('blob:'),'image source '+i);
@@ -75,6 +81,14 @@ PLAY_CHAPTER = r"""
  if(id===10&&choice===1)ok(state.tickets.railroad===tickets.railroad+1,'ticket');
  if(id===14&&!choice)ok(state.tickets.ferry===tickets.ferry+1,'ferry ticket');
  if(id===13&&ending===1)ok(!state.cargo.wool,'donated wool');
+ if(i===2||i===5||i===11||i===17){
+  renderCaseJournal();
+  const recap=$('#caseJournal .stoneTip').textContent;
+  if(i===2)ok(recap.includes(stops[2])&&!recap.includes('Ressa'),'first lead recap');
+  if(i===5)ok(recap.includes(choice===0?'let Daro go':'turned Daro in'),'confession recap');
+  if(i===11)ok(recap.includes('Ressa')&&!recap.includes('thirteenth stone'),'family recap');
+  if(i===17)ok(recap.includes(choice===0?'send the extra guest back':'under glass'),'stone recap');
+ }
  const balance=state.cash;
  b.click();
  ok(f.entries.length===i+1&&state.cash===balance,'one settlement');

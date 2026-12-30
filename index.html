@@ -10846,16 +10846,51 @@ const Diamonds=(()=>{
   if(i===0||i===10)return f.origin||state.location;
   return sites[firstBank(f)&&[1,2].includes(i)?3-i:i];
  }
- const nextSteps=['Hear Nell’s account of the robbery.','Find the first packet before the escort can move it.','Trace the order that sent your partner after you.','Catch Daro at the stock pens before the train pulls out.','Take Daro’s waybill to Enna at the reed beds.','Recover the second packet at the tide gate.','Find the families whose allowances paid for the robbery.','Get your last four diamonds back from Captain Vek.','Decide what to do with the extra stone.','Bring the robbery before the Three Seals.',
-  'Check the delivery receipt with Nell at the freight shed.','Find Daro’s pen number at the railway wicket.',
-  'Trace the escort’s box to the mill at the Water Turn.','Meet Enna at the watch camp. Bring wool if you can spare it.',
-  'Ask the delta pilot about the slip in the dispatch tube.','Audit the crossings with Ressa in the infirmary yard.',
-  'Find the keeper who signaled through the broken pump.','Take the maker’s mark to the gold stalls.',
-  'Intercept the Low Bell with Captain Senn.','Help Nell correct the court register.'];
+ // Keep the next step short enough for the travel guide. The first two
+ // destinations can swap, so describe the business at the actual stop.
+ function nextStep(f,i){
+  if(i===1||i===2){
+   if(place(f,i)==='Temrakh')return i===1?'Collect your first four diamonds from Liora.':'Ask Liora who brought your diamonds to her shop.';
+   return i===1?'Collect your first four diamonds and challenge the loan in your name.':'Ask Tal who borrowed money in your name.';
+  }
+  return [
+   'Ask Nell what she saw during the robbery.',null,null,
+   'Find Daro at the stock pens and ask why he robbed you.',
+   'Find out which wheel opens the floodgate where Daro hid four diamonds.',
+   'Open the gate and recover the second packet of diamonds.',
+   'Find Daro’s sister Ressa at the cup house and ask about the missing families.',
+   'Stop Vek from selling your last four diamonds at auction.',
+   'Take the diamonds into the sunlight and count them as Daro asked.',
+   'Tell the court what you want done about Vek and the twelve families.',
+   'Check the delivery receipt with Nell before you leave for '+place(f,1)+'.',
+   'Ask the railway clerk where Daro left his horse.',
+   'Ask the miller about the box Daro sent by rail.',
+   'Meet Enna at the watch camp. Bring a bolt of wool if you can spare one.',
+   'Show the ferry pilot the slip from the floodgate. Did the families ever sail?',
+   'Check the families’ ferry charges with Ressa at the infirmary.',
+   'Ask the river keeper what the Low Bell carried.',
+   'Find the goldsmith who made Ressa’s ring.',
+   'Meet Captain Senn at the port and find out where Vek is taking your diamonds.',
+   'Help Nell clear her name with the court clerk.'
+  ][i];
+ }
  function lead(f){
   const i=current(f);
   if(f.ending&&gapCount(f))return f.ending.title+' · Missing chapters available in the Journal';
-  return f.ending?f.ending.title+' · Case closed':(i?place(f)+' · ':'')+nextSteps[i];
+  return f.ending?f.ending.title:(i?place(f)+' · ':'')+nextStep(f,i);
+ }
+ function recap(f){
+  if(!f.entries.length||f.ending)return '';
+  const lines=['Daro, your old riding partner, stole twelve diamonds. You still owe the bank for them.'];
+  if(entry(f,3))lines.push('Captain Vek promised to restore Ressa’s name to the public records if Daro stole the stones. '+(entry(f,3).choice===0?'You let Daro go to find his sister.':'You turned Daro in and kept his confession.'));
+  else if(entry(f,2))lines.push('The loan and the diamond wrappers both point to Captain Vek. He paid for a stall for Daro’s horse at Kesravan.');
+  else if(entry(f,1))lines.push('You recovered the first four diamonds in '+entry(f,1).where+'. Captain Vek’s name came up there.');
+  if(entry(f,6))lines.push('Vek stole twelve families’ monthly payments after letting the guests take their places. Ressa wants the court to put the families back on the register.');
+  else if(entry(f,5))lines.push('You found four more diamonds at the gate. The list in the tube showed Vek collecting food money for twelve families.');
+  if(entry(f,8))lines.push('You have all twelve diamonds. '+(entry(f,8).choice===0?'You used Ressa’s cup to send the extra guest back.':'The court has the thirteenth stone under glass.'));
+  else if(entry(f,7))lines.push('You recovered the last four stones at the auction. The auctioneer counted thirteen.');
+  else if(entry(f,18))lines.push('You saw Vek take your last four diamonds off the Low Bell and head for the auction.');
+  return '<details class="stoneTip"><summary>The case so far</summary>'+paragraphs(lines)+'</details>';
  }
  function local(f){
   if(!f.ending)return lead(f);
@@ -10878,256 +10913,285 @@ const Diamonds=(()=>{
   // on this route so later choices never rewrite earlier testimony.
   if(i===0)return {
    title:'A hole through the hat',who:'nell',
-   text:['The first shot took your hat off. The second cut the trace. By the time you got the team quiet, Daro had your strongbox across his saddle.',
-    'You knew him by the way he got up on a horse. Two fingers through the mane. You taught him that after he lost his right thumb.',
-    'Twelve cut diamonds, four to a packet. You bought them on the strength of your house seal. By now the bank in Isethmar will have your note. You have the piece of brim the bullet took off.',
-    'Nell slides the lid of the box across the table. A boy brought it to the yard this morning. In the lining Daro has scratched three words. “Count them outside.”'],
-   ask:'Was Daro riding alone?',say:'“There was an escort on the ridge. Thyrsan coats. I waved till one waved back. Then he put his rifle up and shot your trace.”',
-   choices:[option('Wire Liora in Temrakh to stop the sale','Liora sends back a strip of black grading cloth. Four little squares have been pressed into the nap. “They came to my counter this morning.”'),
-    option('Freeze the note at the Isethmar bank','The reply comes freight collect. “Bring your seal. A man wearing your hat has just asked for a loan on four stones.”')]
-  };
-  if(i<=2&&place(f)==='Temrakh')return {
-   title:'The grading cloth',who:'liora',
-   text:[fast?'Liora bolts the shop behind you. On the lintel outside, the shadow of a rifle barrel travels slowly from one end to the other.':'Liora puts the shutters up at noon. The buyer has gone. He left her the wrapper, which she has been burning in small pieces to see what color it goes.',
-    '“You still owe me for cutting those stones,” she says. “I’ll look favorably on any development that improves your chances of paying.”',
-    'She lays out two wrappers on black velvet. Yours was folded around a sprig of bitter reed, the Brightgravel way of keeping a cut edge from another cut edge. The other carries a dab of escort wax.',
-    fast?'The buyer left both lots for grading. Liora can hold him at the front door for about a minute.':'In the false fold there is something hard and round. An escort button, with a scrap of a rail order caught under its shank.'],
-   ask:'Who stood surety for the buyer?',say:'“Captain Vek. He used to come in to buy chips for his wife. A favorite trick of his was weighing them with the paper on.”',
-   test:test('Which wrapper held your diamonds?',['Smooth paper with a round seal','Four dents joined by a thin green groove'],1,'What would the stem between the stones leave behind?','A reed fiber lifts out of the groove. Under it you find Vek’s countermark.'),
-   choices:[option(fast?'Take your four and have Liora certify the wrapper':'Have Liora certify the rail order',fast?'Liora sews the four into your cuff and stamps a rubbing of the captain’s seal. The false lot goes back to his man.':'Liora signs across the torn order. The missing half went to the stock pens at Kesravan, addressed to Daro.',{proof:'Liora’s certified countermark',stones:fast?4:0,needs:true}),
-    option(fast?'Take your four out the back door':'Trade the scrap for Daro’s whereabouts',fast?'You step over a sleeping hound and walk away with four stones. Liora feeds both wrappers to the stove.':'The yard boy eats the scrap while you watch. Then he tells you which pen Daro hired in Kesravan.',{stones:fast?4:0,cash:12})]
-  };
-  if(i<=2)return {
-   title:'A loan in your name',who:'tal',
-   text:[fast?'A hat hangs on the bank peg. Two fingers fit through the hole. The man who wore it left by the window when the wire came through.':'The man at the bank has mended your hat with a square cut from a blotter. You can read a few backwards figures over your left eye.',
-    'Tal Sen sets a loan book between you. Your house has supposedly borrowed enough to buy a second team. The money went to the district escort.',
-    '“I know your hand,” Tal says. “You start your name at the top. Whoever did this traced it from the bottom. There’s a little pool of ink where a man would stop to see how he was doing.”',
-    fast?'The security for the loan is still in the cash drawer. Four diamonds, wrapped in bitter reed.':'Vek signed for the proceeds. His order pays a one-thumbed rider on delivery of two more packets at Kesravan.'],
-   ask:'Why did the bank accept a tracing?',say:'“There was a uniform at each of my elbows. I have been practicing what I would tell you. It sounded better when you weren’t here.”',
-   test:test('Where do you put the examiner’s lens?',['At the foot of the signature','On the sum borrowed'],0,'Find where the forger stopped to check the tracing.','The pool of ink covers an older impression. Vek laid his seal down before the borrower signed.'),
-   choices:[option('Swear out a complaint with Tal',fast?'Tal voids the loan and returns four stones. He keeps the page in the bank safe, under two keys.':'Tal makes a sworn copy of the loan and the order on the Kesravan pens.',{needs:true,proof:'The bank’s sworn loan page',stones:fast?4:0}),
-    option('Let Tal quietly strike the entry',fast?'Tal pushes the security across to you, four stones and the contents of his tip jar. He tears up the leaf.':'Tal buys the page back. You memorize the number of Daro’s pen before he tears it in half.',{cash:12,stones:fast?4:0})]
-  };
-  if(i===3)return {
-   title:'Two fingers through the mane',who:'daro',
-   text:['At Kesravan the cattle go quiet a pen at a time. You follow the silence until you come to a bay horse tied with a knot you could undo blind.',
-    'Daro stands on the other side of her, his revolver lying on the rail. There’s a fresh black cord around his wrist. A mourner’s knot.',
-    '“My sister Ressa went to draw her bread allowance. The clerk says she’s dead. She laughs. He shows her the burial receipt. Then he asks who’s talking.”',
-    'He shoves a waybill under the saddle strap. “Twelve households. Vek draws their stipends. He needed clean stones for the next twelve. He said if I brought him yours he’d give Ressa back her name.”',
-    '“I got four of them away from him at the tide gate,” Daro says. “I hid them where he’d have to get his boots wet.” Boots ring on the iron stairs. Daro looks at the gun. So do you.'],
-   ask:'Why leave me the lid?',say:'“I tried to count your lot in the baggage car. I got thirteen. Did it twice. Then I couldn’t remember your face. Had to come out in the sun and read the name on the box.”',
-   choices:[option('Give Daro your spare coat and put him on the train','The escort searches every cattle pen. As the train rounds the bend, Daro lifts two fingers to his hat. He will testify if you find his sister.',{morality:4}),
-    option('Make him sign his confession before the yardmaster','You pocket the signed page and take the reward. The yardmaster locks Daro in the pay cage. He watches you lead the bay away.',{proof:'Daro’s witnessed confession',cash:18})]
-  };
-  if(i===4)return {
-   title:'Where the rain goes up',who:'enna',
-   text:['Daro’s waybill lists eight diamonds going through a tide gate that has been dry for forty years. Four of them are still there. Enna, who cuts reed there, takes you down as the light fails.',
-    'A buck steps out of the bank. Rain climbs its legs in fine silver lines. Through the ribs you can see one long summer evening at the gate, a man in a wet coat turning a wheel.',
-    '“We call that a backrain hart,” Enna says. “It walks the last crossing again. Sometimes it lets you come along.”',
-    'Beyond it a bright length of rope lifts its head and speaks in the voice of someone you buried long ago. “Here. Put your hand in mine.”'],
-   ask:'What lives in the rope?',say:'“A wick eel. It can borrow a voice for as long as you listen. My mother called to me once for half a mile. She was walking right beside me.”',
-   test:test('Which track can show you the crossing?',['The voice among the reeds','The hoofprints filling from below'],1,'Watch the direction of the rain. The eel knows what you want to hear.','For a moment you look out through the buck’s eyes. You feel an ache in a thumb you still have. Daro turns the landward wheel twice.'),
-   choices:[option('Walk in the hart’s tracks','The vision lets go. There is silt in your boots and a brass tally in your fist, punched for the landward wheel.',{needs:true}),
-    option('Stay on the bank and help Enna uncover the gate plan','Together you clear the weeds from the maintenance plate. It shows a landward wheel with two turns marked in white. You leave the path clear for the next cutter.',{morality:3})]
-  };
-  if(i===5)return {
-   title:'A toll paid in faces',who:'enna',
-   text:[entry(f,4).choice===0?'The brass tally fits the landward wheel. Once it is seated, the iron runs easily.':'You copy the two chalk marks from the plan onto the rusted rim.',
-    'Two turns. A drop of black water falls out of the sluice and keeps falling. You wait for the sound of it hitting bottom until Enna pulls your sleeve.',
-    'A tin dispatch tube bumps against the grating. Inside are four of your stones and a payroll signed by Vek. Little white moths are eating the names. As they eat, the faces in the photographs pinned beside the names go smooth.',
-    'A long-legged bird made of dusk wades out onto the water. Each time it snaps up a moth, a face comes back.'],
-   ask:'Can we carry the names out?',say:'“A dusk heron will clean a whole bank if you give it room. Those little things fly straight to a lit wick. Keep them off my sleeves.”',
-   test:test('Where do you set the lamp?',['On the payroll','Out on the heron’s feeding stone'],1,'Draw the moths away from the names and within reach of the bird.','The last moth goes into the bird’s throat. Twelve households come into focus. The first is Ressa’s, at the Neshavur cup house.'),
-   choices:[option('Dry the roll and wrap the stones separately','You carry out four stones and twelve names. In the margin Vek has priced each household at one diamond.',{needs:true,proof:'Vek’s original stipend roll',stones:4}),
-    option('Save the stones and the address on the tube','You shake the moths into the channel. You have four stones and a return address at the Neshavur cup house. The paper is blank.',{stones:4})]
-  };
-  if(i===6)return {
-   title:'A place at the cup',who:'ressa',
-   text:['The woman at the Neshavur cup house asks you to say her name before she pours. “Ressa,” you say. A spoon drops in the kitchen.',
-    '“That’s the first time in two months anyone’s managed it.”',
-    backed?'Daro comes out of the kitchen. His sister sets down the pot and strikes him across the mouth. Then she holds him by both ears and kisses his forehead.':'You tell her where they have Daro. She fills a jar with the stew from the bottom of the pot, where all the meat is, and pays a boy to take it to the lockup.',
-    'She makes you look into the bottom of a pewter cup. In the reflection there is another room below this one. Hundreds of tables. At every table a guest is waiting for a plate.',
-    '“Vek found a way to sell them our places. He sits a diamond on a name in a dark room and a guest comes up to take it. Then he cashes the vouchers. He’ll sell your last four at the charter auction in Veyrath. It’s a fine way to get merchants to carry the guests home.”'],
-   ask:'What will it take to get your places back?',say:'“Somebody has to stand up in the port and say we’re here. We tried going ourselves. We walked the whole way. At the gate the counter clicked twelve times and the guard went right on eating his lunch.”',
-   choices:[option('Call the roll with the congregation as witnesses',backed?'Ressa speaks for the twelve. Daro swears he took your box on Vek’s orders and rides ahead to surrender at the Charter Port.':'Ressa signs for all twelve households. By the twelfth name every spoon in the kitchen is rattling.',{proof:backed?'Ressa’s roll and Daro’s sworn account':'The congregation’s signed roll',morality:5}),
-    option('Keep their names out of the public book','Ressa sews the names into the hem of your coat. You are the only person outside the cup house who knows where they are.',{morality:2})]
-  };
-  if(i===7)return {
-   title:'Going once',who:'vek',
-   text:[...(entry(f,18)?[entry(f,18).choice===0?'From the auction steps you can see Senn towing the Low Bell past the mole. A flake of burnt paper comes off the book as you tuck it inside your coat.':'Nell slides a steel file back up her sleeve. “If you want light, aim low.” Through the window you watch the Low Bell slip out of the harbor.']:[]),
-    'At Veyrath the auctioneer is selling your last four diamonds by the light of a single shaded lamp. Nell tips your patched hat from her post at the door. Vek sits behind him with his boots hooked on a chair. You take the chair.',
-    '“I was told you’d be along,” he says. His right hand goes under his coat.',
-    'You set the eight recovered stones on the block. For a moment every bidder in the room has the same face. A very old face, pressed flat against the inside of the skin.',
-    'The auctioneer starts to count. At thirteen he squeezes his eyes shut. Vek comes out with a little brass lamp snuffer.'],
-   ask:'What did you promise the guests?',say:'“A seat at supper. You ever see the size of that room? They’ve been sitting down there since before there was a sea over it. Nobody’s ever brought them a thing.”',
-   choices:[option('Shoot the latch off the shutters','Daylight floods the hall. Nell steps through the window with your hat on a stick. Vek fires at it a second time. A dozen bidders see him do it. The auctioneer hands over your four.',{stones:4,proof:'Statements from the auction floor',rep:1}),
-    option('Slip the auctioneer’s purse into your coat during the blackout','In the dark you hear chairs scraping on a floor very far below. When the lamps come up, your four are in your palm. The auctioneer points out your coat to a constable.',{stones:4,cash:36,wanted:1,morality:-7})]
-  };
-  if(i===8)return {
-   title:'Count them outside',who:'nell',
-   text:['You count in the street. Twelve. You count in the shade of the courthouse steps. Thirteen.',
-    'Nell takes the tray and walks it slowly from shade to sun. A little patch of dark stays behind on the step, sparkling on all sides. From inside it comes the scrape of a knife trying to get the last of the butter out of a dish.',
-    '“My father used to do that,” she says. “Drove me wild.”',
-    'A voice from the step asks Nell if she has eaten. She sinks down on the stone beside it. Her father has been dead eleven years.'],
-   ask:'Nell, what did he call you?',say:'“Little Bit. There were five of us. He’d tell me when I was born there was only a little bit of room left in the house.” The voice asks again if she has eaten. It calls her by her license number.',
-   choices:[option('Cover the shadow with the Common Cup and read the twelve names','With each name a place is laid down below. Nell says grace. When she lifts the cup, the shadow is gone. On the step are twelve wet rings.',{morality:6}),
-    option('Trap it under the glass of the court exhibit box','It taps politely against the glass. The clerk takes it into custody and signs a receipt for a thirteenth stone. She writes the number before looking in the box.',{proof:'The court’s receipt for a thirteenth stone'})]
+   text:['The first shot knocked your hat off. The second cut through a harness strap. By the time you and Nell got the horses under control, a rider had your strongbox across his saddle.',
+    'You’d know that rider anywhere. After Daro lost his right thumb, you taught him to get into the saddle with two fingers hooked through the horse’s mane. You rode together for six years.',
+    'In the box were twelve diamonds, wrapped in three packets of four. You borrowed the money to buy them, and the bank in Isethmar still expects you to pay it back.',
+    'This morning a boy brought Nell the lid of the box. Daro scratched three words inside it. “Count them outside.”',
+    '“I know two places he might try,” Nell says. “Liora cut those diamonds. She’ll know them if he tries to sell them in Temrakh. If he wants to borrow against them, he’ll go to your bank. Who gets the first telegram?”'],
+   ask:'Did you see who fired the shots?',say:'“One of the district guards up on the ridge. I waved for help. You know what gets me? He waved back.”',
+   choices:[
+    option('Ask Liora to stop the sale in Temrakh','Liora’s reply comes before you’ve finished your coffee. “Man here wants a price on four diamonds. I’d know my own work in the dark. Get here as soon as you can.”'),
+    option('Ask the bank in Isethmar to stop any new loans','Tal, the bank examiner, sends a telegram. “A man in your hat just borrowed money in your name. He left four diamonds with us. Come collect them.”')]
   };
   if(i===10)return {
    title:'The empty weight',who:'nell',
-   text:['In the freight shed Nell pries a split lead seal out of the tailboard. There’s a loop of blue cord in it. You used brown. Blue is for a delivery the consignee has accepted.',
-    '“I’ll show you what bothers me,” she says. She fetches the other box of the matched pair and hangs it empty off the wagon scale and taps the little brass weight along the bar until it balances.',
-    'The receipt under the lining says the buyer took twelve cut stones. The load he signed for weighs exactly what’s hanging on the hook.',
-    'Nell turns the paper over. There’s a second delivery on the back, made an hour later. Same driver. Same license. By then she was sitting on your chest sewing up your scalp.'],
-   ask:'Can two drivers share a number?',say:'“They tried to give me my father’s when he died. I waited at that window till they found me one of my own.”',
-   test:test('Which weight belongs on the claim?',['The loaded box, less the empty box','The box and its contents together'],0,'The bank insured the cargo. The box belongs to Nell.','Once you subtract the box, the buyer signed for no cargo at all.'),
-   choices:[option('Keep the original with Nell’s license stub','Nell trusts you with the little brass plate she pins to her coat. In its place she pins a clean square of blue cloth.',{needs:true}),
-    option('Trade the receipt for the buyer’s unused rail ticket','The station agent takes the receipt off your hands. Nell rubs the two numbers onto a scrap of paper in pencil.',{ticket:'railroad'})]
+   text:['Before you set out for '+place(f,1)+', Nell calls you back to the wagon. She’s pulled a broken seal from the lining of the lid. A delivery receipt was folded up behind it.',
+    'It says Nell delivered all twelve diamonds to the district guard an hour after the robbery. Nell spent that hour stitching up the cut on your head. You’ve got six crooked stitches to prove it.',
+    '“That’s my license number,” she says. “But look at the weight.” She hangs an empty box just like yours on the wagon scale. The needle stops at the exact weight on the receipt.',
+    'A clerk from the freight office offers to take the receipt back. He’ll give you an unused rail ticket for your trouble. Nell waits until he’s out of earshot. “Seems a little generous for a scrap of paper.”'],
+   ask:'Could someone else have used your license?',say:'“Only if they made a copy. I sleep with the thing pinned inside my shirt. After my father died they offered me his number. I waited at that window all day for one of my own.”',
+   test:test('How can you tell what the cargo weighed?',['Subtract the weight of the empty box','Use the full weight on the receipt'],0,'The scale weighs the box too.','That leaves nothing. Whoever signed for the diamonds weighed an empty box.'),
+   choices:[
+    option('Keep the false receipt and turn down the ticket','Nell pins her brass license plate to the receipt. “Keep them together. If somebody comes after me for losing that load, I want you there.”',{needs:true}),
+    option('Copy the details and trade the receipt for a rail ticket','You write down the weight and Nell’s number. The clerk hands you a ticket, tears up the receipt and heads straight for the guardhouse.',{ticket:'railroad'})]
+  };
+  if(i<=2&&place(f,i)==='Temrakh')return {
+   title:'The grading cloth',who:'liora',
+   text:[fast?'Liora locks the shop behind you. “The fellow who brought in your stones has gone to lunch. I told him I’d need an hour. I hope he’s hungry.”':'Liora has already heard about the four stones you recovered at the bank. The man who took them there stopped here first. He left two paper wrappers on her counter.',
+    '“Remember how I packed your stones?” She lays the papers side by side on black velvet. “A stem of bitter reed between each pair, so the edges wouldn’t chip.”',
+    'One wrapper is smooth. On the other, a faint green line runs between four little dents. Both carry the wax seal of Captain Oren Vek, the officer in charge of the district guards.',
+    fast?'“He asked what your bank would lend him on these. Check whether he went there before he came to me.”':'Liora lifts a brass button caught in a fold of paper. Under it is part of an order from Vek. He paid to stable Daro’s horse at the railway yard in Kesravan.'],
+   ask:'Do you know Captain Vek?',say:'“He used to buy little diamond chips for his wife. Always wanted me to weigh them with the paper on when he sold them back.”',
+   test:test('Which wrapper held your diamonds?',['The smooth one','The one with the green line between the dents'],1,'What mark would a reed leave between two stones?','You tease a sliver of reed out of the paper. Now Liora can swear the wrapper bearing Vek’s seal held your stones.'),
+   choices:[
+    option(fast?'Take the four diamonds and ask Liora to sign a statement':'Ask Liora to put the link to Vek in writing',fast?'Liora sews the four stones into your cuff. She signs a statement identifying the wrapper and Vek’s seal.':'Liora signs the statement and pins the scrap of the railway order to it. “I’d start at the stock pens. A horse that big is harder to hide than a man.”',{proof:'Liora’s statement identifying Vek’s seal',stones:fast?4:0,needs:true}),
+    option(fast?'Take your stones and a refund without asking Liora to testify':'Accept a refund and leave Liora out of the case','Liora returns your cutting fee. '+(fast?'You slip out the back with the four diamonds. ':'You copy the address of the stock pens. ')+'She holds both wrappers over the lamp until they catch fire. “My son works for Vek,” she says.',{stones:fast?4:0,cash:12})]
+  };
+  if(i<=2)return {
+   title:'A loan in your name',who:'tal',
+   text:[fast?'There’s a hat on the bank’s coat rack. You can put two fingers through the bullet hole. “He went out the window when your message came,” Tal says. “Left your hat and all four stones.”':'Tal hands you your hat. Someone has patched the bullet hole with a square of blotting paper. “He took your stones to Liora’s to get a price for us. He left the hat.”',
+    'Captain Vek borrowed enough from the bank to buy a team of horses for the district guard. Your signature is on the loan. If the guard fails to pay, the bank can collect from you.',
+    '“Here’s how I know he traced it,” Tal says. “You start your name at the top. He started at the bottom. See where he stopped to check his work? There’s a little pool of ink.”',
+    fast?'Tal opens his drawer. Four diamonds lie in a twist of paper from Liora’s shop. “She might remember who brought these in.”':'One payment in Vek’s account stands out. He rented a stall at the Kesravan stock pens for Daro.'],
+   ask:'Why did you approve the loan?',say:'“There was a guard at each elbow.” Tal takes off his spectacles. “I’d worked out what to say to you. It sounded better when you weren’t here.”',
+   test:test('Where did the forger put his pen down first?',['At the bottom of your signature','At the top of your signature'],0,'The forger copied your name backwards.','Beneath the first drop of ink you can make out Captain Vek’s seal. The captain approved the loan before anyone signed for it.'),
+   choices:[
+    option('Cancel the false loan and have Tal certify the page','Tal cancels the forged loan and signs a copy for the court. '+(fast?'He counts four diamonds into your hand. “You still owe us for buying them, I’m afraid.”':'He circles Daro’s name on the payment to the stock pens.'),{needs:true,proof:'Tal’s certified copy of the forged loan',stones:fast?4:0}),
+    option('Let Tal cancel the false loan quietly and pay you for your silence','Tal tears out the page and empties his tip jar into your hand. '+(fast?'He gives you the four diamonds too.':'You’ve got the name of the yard in Kesravan. The proof goes into the stove.'),{cash:12,stones:fast?4:0})]
   };
   if(i===11)return {
    title:'The slow train',who:'dispatch',
-   text:['The stock train out of Kesravan has been standing at the platform so long that the bookseller has lent the engineer a second volume.',
-    'At the wicket, Ilen has two stubs charged to the escort. An express seat for a man with a bay horse. A cheap place in the stock car for a box.',
-    '“The express got in first,” she says. “Then the man came back here looking for the box. The stock train had dropped it down the line at Theskarra.”',
-    'She lays a long row of punched slips on the sill. Every time the box changed trains, somebody bought it another seat.'],
-   ask:'What’s keeping the train here?',say:'“The engineer is owed six fares. He says the book ends badly and he’d like his money before he gets there.”',
-   test:test('What would you add to a quoted fare for two rail legs with just one ticket in hand?',['Two new tickets','One more rail ticket'],1,'Each rail leg uses a ticket. Take off the one you already own.','One punch to a leg. One of the escort’s stubs has no punch at all. On the back is a pen number.'),
-   choices:[option('Have Ilen hold the stock car for a search','Ilen wires the number ahead. At Theskarra a woman at the mill will be looking for you. Daro is still here, in the last pen.',{needs:true}),
-    option('Give Ilen the pen number on the escort order and let the train go','The stock train rolls out. From the last car a woman shakes a blanket free of cinders. A tiny brass lock hits the flags. Ilen knows the mill mark on it. She points you to Daro’s pen.')]
+   text:['You know Daro’s horse is somewhere in the Kesravan stock pens. There are eighty pens. Ilen, the railway clerk, offers to narrow it down.',
+    '“I remember him. He bought a seat for himself and one for a wooden box. I asked him if the box preferred a window.”',
+    'Daro got off here to collect his horse. The box stayed on the train, bound for a mill in Theskarra. According to the guard’s bill, Daro paid for a third ticket to send it the rest of the way.',
+    '“A ticket’s good until you change trains,” Ilen says. She puts all three tickets on the counter. “Tell me if you see what I see.”'],
+   ask:'Why would a box need a seat?',say:'“He wanted it where the conductor could see it. Paid extra to have it kept upright. I heard something rattle in there when he set it down.”',
+   test:test('Which charge should you question?',['The seat Daro bought for his box','The extra ticket from Kesravan to the mill'],1,'Did the box ever change trains?','The box could travel to the mill on its first ticket. You turn the unused ticket over. On the back someone has written the number of Daro’s pen.'),
+   choices:[
+    option('Ask Ilen to warn the miller before you go to Daro’s pen','Ilen sends a telegram asking the miller to keep the box safe for you. She draws you a shortcut to Daro’s pen on the back of an old timetable.',{needs:true}),
+    option('Skip the telegram and search the pens yourself','You find a fresh trail of horseshoe prints in the dust. One shoe is missing a nail. You’ve been telling Daro to get that fixed for a month.')]
+  };
+  if(i===3)return {
+   title:'Two fingers through the mane',who:'daro',
+   text:['Daro sets his revolver on the broad rail of the pen and steps away from it. His horse recognizes you. She noses your coat for an apple.',
+    '“I stole your box,” he says. “Vek told me it was the only way I’d get my sister back.”',
+    'Ressa went to collect her family’s monthly food allowance in Neshavur. The clerk told her she was dead. “She laughed,” Daro says. “Then he looked right through her and asked who was talking.”',
+    '“Twelve families have vanished from the records. Vek collects their allowances. He promised to put Ressa’s name back if I brought him your diamonds. I believed him right up until he asked me for twelve more names.”',
+    '“I handed Vek two packets. I hear you got one back. I hid the last four stones in the old floodgate at Meruvet.” He points toward the tracks. “The box I sent to the mill has the bills for his supplies. Check the bills, then find Enna at the watch camp. She knows the gate.”',
+    'Someone’s coming up the iron stairs. Daro looks at the gun. So do you.'],
+   ask:'Why did you tell me to count them outside?',say:'“I counted twelve in the sun and thirteen in the baggage car. Then I tried to picture your face and couldn’t. Six years riding together, and I had to read your name off the box.”',
+   choices:[
+    option('Help Daro escape so he can find Ressa','You give him your spare coat and point him toward the passenger train. “Find her,” you say. “Then you’re going to tell the court what you told me.” He nods.',{morality:4}),
+    option('Turn Daro in for the reward and get a signed confession','The yardmaster witnesses Daro’s confession and locks him in the pay office. As you lead his horse away, Daro calls after you. “Tell her I tried.”',{proof:'Daro’s signed confession',cash:18})]
   };
   if(i===12)return {
    title:'A cup in the ditch',who:'miller',
-   text:[entry(f,11)?.choice===0?'The miller of Theskarra has the box waiting on a cart. Somebody has put a blanket over it to keep the hens off.':'The miller of Theskarra knows the lock. She takes you up to the loft where the drovers left a box with its hasp torn off.',
-    'Under a layer of wool you find a dozen tin cups, each dented to fit the next. Through the bottom of each someone has driven a nail.',
-    'On the ditch bank a child watches a cup slowly fill. The instant water spills over the rim he throws a lever. The wheel stops. Halfway up the hill a dry channel springs to life.',
-    '“By the Water Turn, that’s my share,” the miller says. “How long would you wait for the next one, with a hole in my cup?”'],
-   ask:'Who packed the wool?',say:'“I did. It went to the gate watch at Meruvet. Vek charged the households again every night those cups stayed empty. I’ll give you the bills.”',
-   test:test('Whose field would go dry?',['The first field in the line','Every field below the pierced cup'],1,'The water stays on one holding until its cup runs over.','The mill book charges twelve households for the same bolt of wool. The buyer signed with Nell’s number.'),
-   choices:[option('Take the bills and promise to ask after the watch','The miller gives you a pattern of the cloth. If you have a bolt of highland wool to spare, the watch can use it at Meruvet.',{needs:true,proof:'The miller’s twelve bills for one bolt'}),
-    option('Leave the bills so the miller can press her own claim','She folds them up and slips them into her boot. “Ask Enna what became of the blankets. I lost a winter to those.”',{morality:2})]
+   text:[entry(f,11)?.choice===0?'Ilen’s telegram reached Theskarra ahead of you. Tavi, the miller, has Daro’s box waiting on a cart.':'Tavi, the miller, finds Daro’s box under a pile of blankets. “I wondered when somebody would come looking for this.”',
+    'Inside are twelve tin cups and a stack of bills. Someone has punched a hole through the bottom of every cup.',
+    'You ask Tavi what the cups are for. She points to a boy at the irrigation ditch. He’s watching water trickle into a cup. As soon as it overflows, he pulls a lever. The mill wheel slows and water rushes downhill to a neighbor’s field.',
+    '“That’s how we take turns with the water. Now suppose I put one of these cups in his hand.”',
+    'She turns to the bills. “Vek bought a single bolt of wool from me for the night watch at Meruvet. Look how many families he charged for it.”'],
+   ask:'How many times did he pay you?',say:'“Once. And he docked me for a stain. I watched him put his tea down on that cloth.”',
+   test:test('If the boy’s cup leaks as fast as it fills, who loses their water?',['The mill, which gets water first','The farms waiting downhill'],1,'The boy only turns the water downhill when the cup overflows.','“We found one of those cups in the ditch the day the guards took over the upper fields,” Tavi says. “Now count the bills.” Twelve charges for one bolt. Vek kept the difference.'),
+   choices:[
+    option('Keep the twelve bills as evidence against Vek','Tavi signs the bills. “Ask Enna if the wool ever got to the camp. If it didn’t, they’ll be glad of a bolt. Nights get cold by the lake.”',{needs:true,proof:'Tavi’s twelve bills for one bolt of wool'}),
+    option('Leave the bills with Tavi so she can claim what Vek owes her','Tavi tucks the bills into her boot. “If you’re going to Meruvet, look for Enna at the watch camp. She’ll know what became of the wool.”',{morality:2})]
   };
   if(i===13){
-   const camped=f.camped,hasWool=state.cargo.wool>0||i===firstGap(f);
+   const hasWool=state.cargo.wool>0||i===firstGap(f);
    return {
     title:'The dry side of the fire',who:'enna',
-    text:[camped?'Enna asks how you banked your last fire. When you show her at the watch camp, she kneels to look. “You’ve picked up a follower,” she says. She shows you the prints at the edge of the ash.':'At the cutters’ camp above Meruvet, Enna moves a lantern around the fire ring. A line of little prints comes up out of the ash.',
-     'One row goes from bed to bed. At the last blanket it stops. Enna pulls the blanket aside. Under it is a patch of dry sand the shape of a sleeping man.',
-     '“He stood watch here. We were twelve, then eleven. Sometimes I know just who I’m missing. Mostly I find myself setting out an extra bowl.”',
-     'Out toward the gate a second set of tracks glistens. Each little pool has a live coal at the bottom.'],
-    ask:'Did the wool ever come?',say:'“A bale of old escort coats. No sleeves. The man that brought them took one look at the gate and rode his bay right into the water.”',
-    test:test('Where would you pitch for the night?',['On the rise above the waterline','On the flat sand inside the flood mark'],0,'The dark line in the sand shows how high the lake can reach.','From the rise you see the wet tracks run right up the face of the dry gate.'),
-    choices:[option('Walk the ridge with Enna','A strip of cloth flutters on the gate. You know the stitch. Daro used it on every tear in your saddle bags.',{needs:true}),
-     option('Share the watch and mend the old coats','It takes both sleeves of your spare shirt. Enna lets you sleep until the first reed boat crosses the lake.',{morality:2}),
-     option('Give the watch one bolt of highland wool','Enna cuts twelve equal lengths. The last one settles slowly over a pair of knees you cannot see.',{wool:true,morality:5,rep:1,blocked:hasWool?'':'Optional · Carry one bolt of highland wool or choose either path above.'})]
+    text:[f.camped?'When you tell Enna, an Orathi reed cutter, where you last made camp, she asks if you noticed any tracks in the ashes. She takes a lantern and shows you what she means.':'At the watch camp outside Meruvet, Enna, an Orathi reed cutter, kneels by the fire. She lifts her lantern so you can see a line of tiny hoofprints in the ash.',
+     'The tracks lead to a blanket. Enna folds it back. The sand underneath is soaked through except for a dry patch the size and shape of a sleeping man.',
+     '“We had twelve people on night watch,” she says. “Now there are eleven. I used to know his name. These days I get as far as setting out a bowl for him and then I can’t think why I’ve done it.”',
+     'The tracks lead on toward the floodgate where Daro hid the diamonds. Enna sees you looking. “We’ll go when the water goes down. Help me move the beds before it comes up again. See that line of weeds halfway up the bank?”'],
+    ask:'Did Vek ever send the wool?',say:'“He sent us a sack of old guard coats. Somebody had cut the sleeves off. I’d like to get my hands on whoever’s selling the sleeves.”',
+    test:test('Where should you move the beds?',['Above the line of weeds','On the flat sand below it'],0,'The lake left those weeds behind the last time it rose.','From the higher ground you can follow the tracks all the way to the gate. They go straight up the wood.'),
+    choices:[
+     option('Move the beds and follow the tracks with Enna','You carry the last blanket uphill. By the time you reach the gate, the tracks have begun to fill with water from below.',{needs:true}),
+     option('Mend the coats while you wait for the water to fall','You sacrifice a spare shirt for the sleeves. Enna makes you a cup of tea, then leads you down to the gate.',{morality:2}),
+     option('Give the night watch one bolt of highland wool','Enna cuts the wool into twelve lengths. You watch the last one settle gently over a pair of knees you can’t see.',{wool:true,morality:5,rep:1,blocked:hasWool?'':'You need one bolt of highland wool. You can also help by mending the coats.'})]
    };
   }
+  if(i===4)return {
+   title:'Where the rain goes up',who:'enna',
+   text:['There are two wheels on the floodgate. Daro hid your diamonds inside it. Enna warns you that turning the wrong wheel will wash them out into the lake.',
+    'A buck steps out of the reeds. Rain runs up its legs in silver threads. Through its ribs you see Daro standing at the gate in a wet coat, reaching for one of the wheels.',
+    '“A backrain hart,” Enna whispers. “They remember the last person who crossed here. Step where he steps and you’ll see what Daro did.”',
+    'The buck moves off. From the other side of the gate, a voice you haven’t heard since a funeral long ago calls you by name. “Over here. I’ve found them.” A long, pale eel lifts its head out of the reeds.'],
+   ask:'How does that eel know my name?',say:'“A wick eel can borrow a voice for as long as you listen. I once followed my mother’s voice for half a mile. She was walking right beside me.”',
+   test:test('Which trail will show you what Daro did?',['Follow the familiar voice','Follow the buck’s wet hoofprints'],1,'You saw Daro through the buck’s ribs. The voice came from the eel.','As you step into the first print, your right thumb goes numb. For a moment you’re looking down at Daro’s hands.'),
+   choices:[
+    option('Follow the buck far enough to see which wheel Daro turned','For three more steps you’re Daro. You fit a brass token into the wheel nearest the bank and turn it twice. When you come to, you’re holding the token.',{needs:true}),
+    option('Stay with Enna and clear the weeds off the gate instructions','Under the weeds you find a drawing of the wheel nearest the bank. Two arrows show how to open the gate. Enna chalks them in so the next crew can read them too.',{morality:3})]
+  };
+  if(i===5)return {
+   title:'A toll paid in faces',who:'enna',
+   text:[entry(f,4).choice===0?'The brass token fits the wheel nearest the bank. You give it two turns.':'You turn the wheel twice, following Enna’s chalk marks.',
+    'A tin tube rolls out of the gate. Inside you find four more diamonds, a ferry slip and a list of twelve families. Captain Vek has signed for every family’s food allowance.',
+    'White moths creep out of the folds. As they eat the first name, the face in the photograph beside it goes blank. Enna grabs your arm. “That’s him. That’s the man who slept by the fire.”',
+    'A heron wades out of the dusk. It snaps up a moth. An eye reappears in the photograph, then half a smile. The remaining moths flutter toward your lamp.'],
+   ask:'Can we save the names?',say:'“Give that bird a clear shot at the moths. Hold the paper still, would you? I almost remember his name.”',
+   test:test('Where should you put the lamp?',['Beside the list of names','On the rock beside the heron'],1,'The moths follow the light. Get them away from the paper.','The heron picks the moths off the rock. “Pavin,” Enna says. She puts a finger on the photograph. “He snores something awful.”'),
+   choices:[
+    option('Keep the signed list for court and pack the four diamonds','You wrap the list in oilcloth. You’ve recovered eight of your twelve diamonds. The ferry slip says the families all left on the boat to Eshevar. Enna wants to know how Pavin managed that while he was on watch.',{needs:true,proof:'Vek’s signed list of stolen allowances',stones:4}),
+    option('Take the four diamonds and the ferry slip, leaving the list behind','You have eight diamonds now. A fresh swarm settles on the paper before you can get it out of the gate. The slip claims all twelve families sailed to Eshevar. Enna sends you to the ferry landing to check.',{stones:4})]
+  };
   if(i===14)return {
    title:'The second sounding',who:'pilot',
-   text:['At the Meruvet landing the pilot holds up a good return ticket. Through the two neat holes you see the hills across the lake. You lay the slip from the dispatch tube beside it.',
-    '“At the last bend on the run to Eshevar we give the lead to the youngest hand. First cast finds the bottom. Second tells us which way it’s moving. Then the clerk puts another hole in the slip for the return crew.”',
-    'The escort has billed the families for twelve return passages. This slip has one hole. Outside, somebody on the empty ferry is counting off the depth in a child’s voice.',
-    'The pilot opens a locker. Twelve lunch pails stand in two neat rows. One still has a warm egg in it.'],
-   ask:'Whose lunches?',say:'“The women from the cup house brought them. They stood right here. I couldn’t take their fares. Each time I counted heads I came up empty.”',
-   test:test('What’s missing from the claim for a completed round trip?',['A second boat','The return crew’s punch'],1,'Listen for the second cast at the bend.','The pilot puts his thumb over the single hole. In the dark of the locker twelve people draw breath.'),
-   choices:[option('Send a sworn copy ahead to the river keeper','The pilot wires the River Post in Urdavel. He hands you a fresh ferry ticket from the relief fund. The lunch pails go to Ressa in Neshavur.',{ticket:'ferry',needs:true}),
-    option('Carry the pails back to the cup house yourself','The pilot balances the pails on a yoke. You learn to walk without hearing a spoon strike a lid. He tells you to ask Ressa about the River Post.',{morality:3})]
+   text:['Renn, the ferry pilot, holds up a used ticket. Through the two neat holes in it you can see the hills across the lake. The slip you found in the gate has just one hole.',
+    '“First punch when you board. At the last bend before Eshevar, the youngest pilot checks the depth twice. Once we know it’s safe to come back, the clerk punches the ticket again.”',
+    'Vek charged twelve families for a round trip. Renn remembers them waiting on the dock. “I could hear them plain as day. Every time I tried to count them, I got to the end of the line and hadn’t counted a soul.”',
+    'He opens a locker. Twelve lunch pails sit in two neat rows. “Ressa packed those at the cup house in Neshavur. Might be you can find her there.”'],
+   ask:'How long have the pails been here?',say:'“About two months.” He opens the nearest one, takes out an egg and puts it in your hand. It’s still warm.',
+   test:test('What’s missing from Vek’s proof of a round trip?',['A ticket for a second boat','The second hole in the slip'],1,'Renn showed you a ticket from a completed crossing. Compare the holes.','The clerk never punched the slip at the bend. Vek took the fare and left the families on shore.'),
+   choices:[
+    option('Report the false fares and accept a ferry ticket from Renn','Renn wires the keeper at Urdavel and gives you a ferry ticket for helping him uncover the fraud. “If you see Ressa, tell her I’m sorry. I should’ve gone looking for her.”',{ticket:'ferry',needs:true}),
+    option('Take the lunch pails back to Ressa yourself','Renn threads a pole through the handles so you can carry them. By the time you reach the end of the pier, you can walk without a single spoon rattling.',{morality:3})]
+  };
+  if(i===6)return {
+   title:'A place at the cup',who:'ressa',
+   text:['At the Neshavur cup house, a woman fills a bowl and asks you to say her name. “Ressa,” you say. A spoon clatters to the floor in the kitchen.',
+    '“That’s the first time in two months a stranger’s looked me in the eye and said it.”',
+    backed?'Daro comes out of the kitchen. Ressa glares at him. “You told me you borrowed that box.” He pulls out a chair for you.':'You tell her where they’re holding Daro. She fills a jar with stew from the bottom of the pot, where all the meat is, and pays a boy to take it to him.',
+    'She tilts a pewter cup toward you. In the water you see a dining hall deep beneath the cup house. Hundreds of people sit at bare tables. One looks up at you with Ressa’s eyes.',
+    '“We call them guests. Vek puts a diamond on a family’s name in the dark. A guest takes that family’s place. People up here start forgetting us. Then Vek pockets our monthly payments. He did it to twelve families. He’s after the merchants next.”',
+    '“Vek’s selling your last four at the auction in Veyrath. Think what happens when the buyer signs the bill and Vek sets a diamond on that fresh signature.” She puts the cup in your hand. “If a guest comes for you, cover the stone with this and read our names. Let’s see if you can say all twelve.”'],
+   ask:'Can you get your place back?',say:'“For a little while, when somebody remembers me. For good? I need the court to put my name back on the register. They wouldn’t even let me past the gate.”',
+   choices:[
+    option('Read the names in public so the congregation can testify',backed?'As you read, the neighbors sign beside each name. Ressa gives you the list. Daro adds an account of the robbery. “I’ll turn myself in at Veyrath,” he says. This time Ressa makes him swear it.':'By the twelfth name, every spoon in the kitchen is rattling. The neighbors sign as witnesses. Ressa hands you the signed list.',{proof:backed?'The neighbors’ statement and Daro’s account':'The neighbors’ signed list of families',morality:5}),
+    option('Read the names in private to protect the families from Vek','Ressa shuts the door. You read all twelve names to her. She sews the list into the lining of your coat so the guards won’t find it.',{morality:2})]
   };
   if(i===15)return {
    title:'The pump that nobody heard',who:'ressa',
-   text:['At the House of the Healing Cup, a nurse asks the fever ward what they heard in their sleep. Bed by bed they give the same answer. Three strokes of the yard pump. A little cough. A fourth stroke.',
-    'The handle moves easily enough. The pipe split underground before the first of them took sick. The pump hasn’t drawn a drop since.',
-    'Ressa pins up the household vouchers. Every issue, the Regional Investor renews six allowances. A family can spend down the one for transport and still have every crumb of its bread.',
-    'The escort has signed for twelve crossings against the bread account. Over the signatures, faint beneath the ink, you make out a stamp from Urdavel.'],
-   ask:'Why were they dreaming about the pump?',say:'“When I was a girl the river keeper sent messages through the pipe. Three and one meant come up to the post. I think he’s been calling me for weeks.”',
-   test:test('Which balance should a ferry ticket reduce?',['Transport','Staples'],0,'Bread and passage come out of different allowances.','The transport vouchers are intact. Ressa peels the escort’s paste off the top one. Underneath is the name of a boat.'),
-   choices:[option('Expose the altered vouchers at the public court','The nurse reads the account into the record. From the infirmary comes the sound of twelve bed frames creaking at once.',{needs:true,proof:'The infirmary’s altered vouchers'}),
-    option('Let the households keep the vouchers private','Ressa writes the boat’s name on your palm. “Look for the Low Bell. She has a red wheel and she draws more water than her papers say.”',{morality:2})]
+   text:['Ressa takes you to the infirmary next door. A nurse is asking the patients what they heard in their sleep. Every one of them gives the same answer. Three strokes of the yard pump, a cough, then a fourth stroke.',
+    'The pipe broke weeks ago. “Three and one,” Ressa says. “That’s the old signal from the River Post in Urdavel. The keeper wants us up there.”',
+    'Before you go, she shows you the families’ monthly vouchers. “We get six allowances. If I use up every last bit of my travel money, I can still buy bread for my brother.”',
+    'Vek’s guards charged the ferry tickets to the families’ food allowances. The stamp beside each charge is from the River Post.'],
+   ask:'Why would Vek charge the tickets to food?',say:'“He bets nobody will check. If you’re bringing up four children and the bread money runs out early, you blame yourself. I did.”',
+   test:test('Which allowance should a ferry ticket come out of?',['Transport','Staples, the allowance for food'],0,'Each allowance covers a different kind of purchase. Look for the one that covers travel.','The transport vouchers are untouched. On one of them you can still read the name of the guard’s supply boat, the Low Bell.'),
+   choices:[
+    option('File the altered vouchers as evidence against Vek','The nurse makes a sworn copy for the court. Ressa writes down the name of the Low Bell. “Ask the river keeper what she carried. We know it wasn’t us.”',{needs:true,proof:'The altered ferry vouchers from Neshavur'}),
+    option('Keep the families’ spending private and take only the boat’s name','Ressa writes Low Bell on your palm. “Red paddle wheel. Ask the keeper in Urdavel why she sat so low in the water if she sailed without us.”',{morality:2})]
   };
   if(i===16)return {
    title:'Both marks under',who:'keeper',
-   text:[entry(f,14)?.choice===0?'The pilot’s wire has reached Urdavel ahead of you. The river keeper has tied it to the gauge with red thread.':'At Urdavel the keeper wades in to read the gauge. He asks for the boat’s name, then at the far bank where the Low Bell used to tie up.',
-    '“Yesterday’s cut here. Today’s just above it. If the water covers both, even a child can call a crossing fee into question.” He rolls up a sleeve and reaches down to his elbow.',
-    'The Low Bell drew so much water she grounded in the cattle ford. For half a day a line of drovers watched the escort lighten her. No passengers came off. Just a man with a hat full of gold rings.',
-    'A ewe crosses the ford in front of you. In the reflection a woman walks beside her, dragging her hand through the water. One finger shines white where a ring has been.'],
-   ask:'How did you know to call the cup house?',say:'“Every night she comes along the pipe and taps the side of my kettle with that finger. In the end I tapped back.”',
-   test:test('When can the drovers dispute the charge?',['When one mark is wet','When the river covers both cuts'],1,'The keeper put his whole forearm under to touch the higher cut.','The keeper calls the drovers over. One recognizes the maker’s stamp on a ring a trooper dropped. A reed bent double, for Aulvess.'),
-   choices:[option('Stand surety for the drovers’ challenge','The drovers recover their crossing money. The youngest fishes a ring out of her apron and asks you to take it to the maker in Aulvess.',{needs:true,rep:1}),
-    option('Take the keeper’s sketch straight to the gold stalls','The keeper draws the mark on a ring the drovers found at the ford. A reed bent double. On the back he sketches the moorings of the Low Bell in Veyrath.')]
+   text:[entry(f,14)?.choice===0?'Ossan, the keeper of the River Post, has Renn’s telegram in his pocket. “I’ve been trying to raise the cup house for weeks,” he says. “You got my signal, then?”':'“Three and one,” you tell Ossan, the keeper at Urdavel. He lets out a long breath. “I was beginning to think nobody down there could hear me.”',
+    'Ossan points to the gauge in the river. “I cut a mark for the water level every morning. If the river rises above both today’s mark and yesterday’s, the ferry’s supposed to stop. Anyone charged for a crossing can claim their money back.”',
+    'Both marks are underwater. A group of herders on the bank want a witness so they can challenge the guard over the fee.',
+    '“They saw the Low Bell run aground. Your captain made his men unload a chest right in front of them. Gold rings spilled out all over the mud. A girl found one after they left. Look inside the band.”',
+    'The girl holds out the ring. You read the name twice. Ressa.'],
+   ask:'Did you see anyone aboard who could have worn it?',say:'“I saw a woman in the water beside the boat. When I reached down to help her up, my hand went straight through her. She was a reflection. I looked up. Nobody on deck.”',
+   test:test('What gives the herders a right to challenge the fee?',['Water covers yesterday’s mark alone','Water covers both marks'],1,'The keeper checks two days of marks before he closes the crossing.','You wade out beside Ossan. Even the higher cut is a hand’s width below the surface.'),
+   choices:[
+    option('Back the herders’ claim and take the ring to its maker','The guard refunds the crossing fees. The girl presses the ring into your hand. “A bent reed means it came from Mera’s stall in Aulvess. Will you ask her how Ressa’s doing?”',{needs:true,rep:1}),
+    option('Let the herders keep the ring and take a sketch to the goldsmith','Ossan draws the mark inside the band. “See that bent reed? Mera in Aulvess made it. Tell her we found it on the Low Bell.”',{morality:0})]
   };
   if(i===17)return {
    title:'What the gold remembers',who:'maker',
-   text:[entry(f,16).choice===0?'In Aulvess the goldsmith slides the ring onto her little finger. “My mother’s,” she says. She cannot get it past the knuckle.':'At the gold stalls of Aulvess a woman takes one look at the keeper’s sketch and pulls a tray of wax impressions out from under the counter.',
-    'Mera spent her first season with the moving court of Orath. When the tents came down she stayed to cut seals. Her mother went to work the night watch at Meruvet.',
-    'She rolls a band through a pad of vesper ink. In ordinary ink a seal leaves the owner’s mark. In this batch, made for the Vigil of the Mirror, the last hand to wear it leaves a print of its own.',
-    'A big thumb with a split down the nail. Mera opens her book of customers. There’s the same split on a print beside an order for twelve copies of a carrier’s seal.'],
-   ask:'Must we take the Red Vigil to read it?',say:'“I’ve been cutting rings for the court since I had all my teeth to lose. Never drank once. That cup is a bargain you make for yourself.”',
-   test:test('Who could not have left a right thumbprint?',['Daro, who lost his right thumb','The escort captain'],0,'Remember what your riding partner lost.','Mera lays the print beside the wax on a standing order from Vek. Even the little split matches.'),
-   choices:[option('Ask Mera to send the print to the port','A privateer named Senn has been following the Low Bell. Mera sends him the impression inside a plain wedding band.',{needs:true}),
-    option('Help Mera call her mother home','You take turns naming the women on the watch until a wet hand closes over Mera’s. Mera sends you to Captain Senn, the man who helped her mother find work.',{morality:4})]
+   text:[entry(f,16).choice===0?'Mera, the goldsmith in Aulvess, turns Ressa’s ring over between her fingers. “They were supposed to give these back. I made one for each family at the cup house.”':'Mera recognizes her mark on the keeper’s sketch. She takes a matching ring from a drawer. “I made a spare for Ressa. She’s forever losing things in the bread dough.”',
+    '“The ring is how you sign for your allowance.” Mera presses it into a pad of ink and rolls it across a sheet of paper. Ressa’s name appears beside the outline of a bent reed.',
+    'Mera brings out the slips the guard returned to her shop. “I learned a trick with vesper ink when I traveled with the court of Orath. It keeps the print of the hand that pressed the ring down.”',
+    'She warms the slips over a lamp. Twelve different names. Beside every one, the same right thumbprint, with a deep split down the nail. “The guard says your friend Daro collected all that money.” She shows you an order for a copy of Nell’s license plate. It bears the very same print.'],
+   ask:'Do I have to take the Red Vigil to use that ink?',say:'“To mix ink? You need a pot and an afternoon you don’t mind wasting. If you take the Vigil, do it because you want what comes with it. By the third cup you’ll need blood to live with it.”',
+   test:test('Why couldn’t Daro have made those prints?',['He lost his right thumb','He used to ride with you'],0,'Think about why you taught him a new way to get into the saddle.','Mera unfolds the order. Beside the print, in a big, careful hand, is the signature of Captain Oren Vek.'),
+   choices:[
+    option('Send a copy of the print to the captain hunting the Low Bell','Mera sends a copy to Captain Senn in Veyrath. “He’s got orders to seize the Low Bell. If Vek still has your diamonds, that’s where I’d look.”',{needs:true}),
+    option('Help Mera warn the families before you leave','You address twelve letters while Mera writes out how to report a stolen ring. She saves the last envelope for you. Inside is an introduction to Captain Senn, the privateer hunting the Low Bell in Veyrath.',{morality:4})]
   };
   if(i===18){
    const wanted=outlawRecord().wanted,known=state.privateer?.won>0;
    return {
     title:'The limit of a letter',who:'captain',variant:wanted?1:0,
-    text:[wanted?'Two patrol boats lie off the Veyrath quay. With a price on your head, Senn has you meet him in the shadow of the customs arch. He hands you his glass.':'In Veyrath you find Senn aboard a little steel steamer. The deck is hot underfoot. He unrolls a letter with the Admiralty seal.',
-     known?'“You’ve brought in a prize before. I’ve got a letter for the Low Bell. Tell me if it covers that lighter taking her cargo off.”':'“I have orders to bring in the Low Bell. See that lighter taking her cargo off? She could be carrying the bones of my own dear aunt. I can’t touch her.”',
-     entry(f,17).choice===0?'Under his glass you see Vek sign the lighter’s manifest with his thumb. Senn passes you the print Mera sent. Even at this distance you recognize the nail.':'The lighter is making for the auction steps. A man at the bow tips his hat and you see four little points of light roll across the brim.',
-     '“I can stop the steamer,” Senn says. “Or I can get you and your driver to the steps ahead of that lighter. The tide won’t give me both.”'],
-    ask:'Why not seize the lighter too?',say:'“My letter names one vessel. Board the other and I’m a pirate. I like this coat. I’d like to keep wearing it.”',
-    test:test('Which vessel can Senn lawfully take?',['The lighter carrying your diamonds','The Low Bell named in the letter'],1,'Read the name under the Admiralty seal.','Senn shows you the last clause. The ship’s books must come ashore intact.'),
-    choices:[option('Send Senn after the Low Bell and take the long stairs','Senn catches her at the mole. A cabin boy brings you the book of payments, still warm from the stove where the purser tried to burn it.',{needs:true,proof:'The Low Bell’s escort payments'}),
-     option('Get Nell to the auction first','Senn lands you at the auction steps. Nell has time to slip inside and file halfway through the shutter latch. The Low Bell gets out on the tide.')]
+    text:[wanted?'With patrol boats looking for you, Captain Senn arranges to meet under the customs arch in Veyrath. He hands you a telescope and points to a steamer with a red paddle wheel.':'You find Captain Senn aboard his steamer in Veyrath. He shows you an order from the Admiralty authorizing him to seize the Low Bell. Across the harbor you spot her red paddle wheel.',
+     entry(f,17).choice===0?'The captain has the print Mera sent him. Through the telescope you see Vek himself climb down into a small cargo boat with a packet in his hand.':'Senn has been watching the ship since dawn. You arrive just in time to see Vek step down into a small cargo boat with a packet in his hand.',
+     'Vek tips the packet into his palm to show a man in an auctioneer’s coat. Four diamonds catch the light. Nell has caught up with you at the port. She grabs your sleeve. “Those are ours.”',
+     known?'“You’ve taken a ship under orders before,” Senn says. “They gave me the Low Bell. If I touch that other boat, it’s piracy.”':'“My orders name the Low Bell,” Senn says. “If I board that little boat, they’ll hang me for piracy.”',
+     '“I can go after the ship’s records for you, or I can get you to the auction ahead of Vek. Which is it?” Either way, you’ll have a chance to get your diamonds back.'],
+    ask:'What could the ship’s accounts tell us?',say:'“Who paid the crew. A captain can swear he’s never set foot on a ship. It’s harder to explain why he pays the cook.”',
+    test:test('Which vessel can Senn legally seize?',['The small boat carrying your diamonds','The Low Bell, named in his orders'],1,'Senn’s authority covers one ship, even if the cargo changes hands.','The order names the Low Bell and requires Senn to turn over the ship’s books to the court.'),
+    choices:[
+     option('Send Senn after the ship’s records and go to the auction on foot','You and Nell take the long stairs. Just before the auction starts, a breathless cabin boy catches you. He’s carrying the ship’s accounts. Vek paid every member of the crew.',{needs:true,proof:'The Low Bell’s crew payments signed by Vek'}),
+     option('Get to the auction first and let the Low Bell escape','Senn puts you ashore at the auction steps. Nell slips inside with a steel file. By the time Vek gets there, she’s nearly cut through the latch on the shutters.')]
    };
   }
+  if(i===7)return {
+   title:'Going once',who:'vek',
+   text:['The auctioneer sets your last four diamonds on a tray under a shaded lamp. Captain Vek sits beside him with his boots up on a spare chair. You pull the chair out from under his feet.',
+    '“Those belong to me. Same cut, same weight as these.” You open the other two packets on the tray so the bidders can compare them.',
+    'The auctioneer begins to count. When he gets to thirteen, he starts over. For a moment every bidder in the room has the same face, stretched tight against the inside of the skin.',
+    'Vek reaches inside his coat. You brace for a gun. He pulls out a little brass cap to snuff the lamp.',
+    entry(f,18)?.choice===1?'Nell takes your hat and points to the shutter latch she weakened. One good kick will let the sun in. If you let the room go dark, you could grab all twelve stones and the auctioneer’s purse besides.':'Nell slips your hat off your head and points to the shutter latch. You could shoot it off and let the sunlight in. Or you could wait for the dark and grab the auctioneer’s purse along with your diamonds.'],
+   ask:'What did you promise the guests, Vek?',say:'“A seat at supper. Have you seen that room down there? They’ve been waiting since before there was a sea over it.” He turns the lamp down a little. “They pay well.”',
+   choices:[
+    option(entry(f,18)?.choice===1?'Kick the shutters open so the bidders can see what Vek does':'Shoot the latch off and expose Vek in front of the bidders','Daylight pours in. Vek draws his pistol and fires at your hat. By then Nell has it on the end of a broom, a good six feet from your head. A dozen bidders offer to testify. The auctioneer pushes the tray toward you. “Take the lot. Please.”',{stones:4,proof:'Statements from the auction bidders',rep:1}),
+    option('Use the blackout to take your diamonds and steal the auctioneer’s purse','In the dark you sweep all twelve stones into your pocket and grab the purse. You hear chairs scraping on a floor far below. When the lights come up, the auctioneer points you out to a constable.',{stones:4,cash:36,wanted:1,morality:-7})]
+  };
+  if(i===8)return {
+   title:'Count them outside',who:'nell',
+   text:['Outside, you remember the words Daro scratched inside the lid. In the sun you count twelve diamonds. In the shade of the courthouse steps you count thirteen.',
+    'Nell slides the stones into the sun one at a time. When the last one is out, a little black diamond stays behind in the shade. You hear a knife scraping the last of the butter out of a dish.',
+    '“My father used to do that,” Nell says. “Drove me wild.”',
+    'Her father has been dead eleven years. His voice comes up from the step. He asks if she’s eaten. Nell reaches toward the stone. Then the voice calls her by her driver’s license number.',
+    'Nell pulls her hand away. “That thing wants my place.” You have the cup Ressa gave you and the twelve names. You could try sending the guest back, or keep it under glass as proof for the court.'],
+   ask:'What would your father have called you?',say:'“Little Bit. There were five of us. He said by the time I came along there was only a little bit of room left in the house.”',
+   choices:[
+    option('Read the twelve names over Ressa’s cup to send the guest back','You cover the stone with the cup. As you read each name, a place is set at the table below. Nell says grace. When she lifts the cup, the stone is gone. Twelve wet rings mark the step.',{morality:6}),
+    option('Keep the black stone under glass as evidence, even if the guest stays','You trap the stone under a glass. It taps politely against the rim. The court clerk signs a receipt for a thirteenth stone. You notice she wrote the number down before she saw it.',{proof:'The court’s receipt for a thirteenth stone'})]
+  };
   if(i===19){
    const glass=entry(f,8).choice===1,original=entry(f,10)?.choice===0;
    return {
     title:'Under her own name',who:'judge',variant:glass?1:0,
-    text:[glass?'After dark Sila Ren lifts the lid of the exhibit box. Under an upturned glass the little stone has begun to sweat. On the desk below it, in drops of water, is Nell’s license number.':'After dark Sila Ren sorts the papers in the court registry. One of the twelve wet rings from the step has soaked through the sole of her shoe. She leaves a little circle every other pace.',
-     original?'Nell sets her brass plate on the counter beside the empty delivery receipt. Sila slides the plate over the number on the back. A perfect fit.':'Nell gives her number. Sila draws out a card and asks her to describe the driver who used it on the day of the robbery.',
-     '“Brown coat,” Nell says. “Scald on his left ear. Used to carry half an apple in his pocket for my horse.” She sits down hard. “I’m describing my father.”',
-     'Sila turns the card over. After the twelve households there is a space for the carrier. “He meant to use you to take them out of the port. I can strike the number. If you want me to strike the right person, tell me who drove that wagon.”'],
-    ask:'What will stand up at the hearing?',say:'“A person can swear to what she saw. She can say it twice and I still have one witness. Three independent exhibits put a captain in the dock.”',
-    test:test('How should the clerk file two copies of one statement?',['As a single account','As two independent exhibits'],0,'Count sources, not sheets.','Sila puts a clean sheet in front of Nell. “Start with your name. You have as much paper as you need.”'),
-    choices:[option('Ask Nell to testify about the rifle on the ridge','“Nell Vey,” she says. She writes it out in full. On the other side of the wall a man starts to answer for her and stops after the first letter.',{needs:true,proof:'Nell’s eyewitness account of the escort'}),
-     option('Stand beside Nell while she surrenders the license in private','Sila strikes the number. She makes out a fresh plate, waits for the brass to cool and pins it to Nell’s coat herself.',{morality:3})]
+    text:[glass?'After dark, Sila Ren, the court clerk, shows you the stone under glass. Droplets of water on the desk spell out Nell’s license number.':'Sila Ren, the court clerk, takes you into the records room after dark. She stepped in one of the wet rings outside. Now she leaves a small circle on the floor every other step.',
+     original?'Nell sets her brass plate beside the false receipt you saved. Sila checks the number against a page in the guard’s delivery book.':'Nell gives Sila her license number. Sila turns to the same number in the guard’s delivery book.',
+     'After twelve lines for the families, there’s a thirteenth for the driver. Vek entered Nell’s number there before the robbery. “That’s why he needed the false receipt,” Sila says. “Twelve families and a driver to take them home. That thirteenth guest was going to drive your wagon, Nell.”',
+     'Sila asks Nell to describe the driver in the photograph beside her number. “Brown coat. Scald on his left ear. Always kept half an apple in his pocket for my horse.” Nell sits down. “That’s my father.”',
+     '“We’ll get you a fresh license,” Sila says. “You saw a guard fire on the wagon. Will you testify? We need evidence from three separate sources to try Vek.”'],
+    ask:'How much evidence do we need to put Vek on trial?',say:'“Three independent pieces of evidence. A witness counts. Two copies of the same statement still count as one.”',
+    test:test('Would a second copy of Nell’s statement count as a second source?',['No, both copies come from Nell','Yes, each copy counts separately'],0,'Both copies describe what one person saw.','Sila slides a blank sheet toward Nell. “If you want to tell the court what happened, start here. Take as long as you need.”'),
+    choices:[
+     option('Ask Nell to testify about the guard who fired at the wagon','“Nell Vey,” she says, and writes it out in full. Somewhere on the other side of the wall a man starts to answer for her and stops after the first letter.',{needs:true,proof:'Nell’s eyewitness account of the robbery'}),
+     option('Help Nell change her license privately and leave her out of the trial','Sila crosses out the old number. She waits for the brass on the new plate to cool, then pins it to Nell’s coat herself.',{morality:3})]
    };
   }
-  const enough=proof(f).length>=3;
-  const central=entry(f,5).proof?'Ressa’s name is the first on the payroll. The captain starts to explain how he came to be drawing her bread allowance. The priestess tells him he can wait his turn.':
-   entry(f,6).proof?'When the clerk reads out the names from the cup house, a woman in the public gallery stands. Eleven others rise behind her. Vek turns his chair away.':
-   entry(f,2).proof||entry(f,1).proof?'The clerk holds Vek’s seal up to the light beside the mark on your evidence. One of the troopers at the door quietly removes his gloves.':'There is a clean patch on the clerk’s desk where the original payroll ought to be. Vek keeps looking at it.';
+  const n=proof(f).length;
+  const central=entry(f,5).proof?'Sila reads Ressa’s name from the list you found at the gate. Vek starts to explain how he came to be collecting her food allowance. The priestess tells him he can wait his turn.':
+   entry(f,6).proof?'Sila reads the names the neighbors signed for. A woman in the gallery stands up. Eleven others rise behind her. Vek turns his chair away.':
+   entry(f,18)?.proof?'Sila asks Vek how long he’s been paying the crew of the Low Bell. He asks for a glass of water.':
+   entry(f,2).proof||entry(f,1).proof?'Sila holds Vek’s seal beside the one on your evidence. A guard at the door quietly takes off his gloves.':'Sila asks if anyone here can speak for the twelve families. Vek looks straight at you.';
   return {
    title:'The price of a name',who:'judge',
-   text:['Three chairs face the witness rail. A sword belt hangs on one. The Merchant General occupies the second. The high priestess of the port draws the third up close enough to take your hands.',
-    '“We can restore the twelve allowances on your word,” she says. “To put an escort captain away we require three independent exhibits. The Guard will appeal before we’ve finished our tea.”',
-    backed?(entry(f,6).choice===0?'Daro sits on the prisoners’ bench, turning his hat in his hands. He has saved a place for Vek.':'Daro rides in just as the doors open. He hands his gun to the bailiff and takes a seat on the prisoners’ bench.'):'They brought Daro in on the morning train. You can see where he has stitched the cuff of his prison coat with the string from Ressa’s jar.',
+   text:['The Three Seals hear your case in Veyrath. The Merchant General and the high priestess take their seats. The third chair belongs to the district guard. Its captain, Oren Vek, has to stand and answer for the robbery.',
+    backed?(entry(f,6).choice===0?'Daro has kept his promise. He’s on the prisoners’ bench, turning his hat in his hands. He’s left room beside him for Vek.':'Daro walks in as the doors open. He hands his gun to the bailiff and sits down on the prisoners’ bench.'):'They brought Daro in on the morning train. He’s mended the cuff of his prison coat with the string from Ressa’s jar.',
     central,
-    'The clerk passes you a folded offer from Vek, then nods toward the open doors. You can see his horse tied across the street.'],
-   ask:'What will happen to my diamonds?',say:'“Yours, all twelve. The bank will settle your note out of the sale. What you do about the men who took them is your business.”',
+    '“We can put the families back on the register and repay them today,” the priestess tells you. “If you want to put Vek on trial, we need three independent pieces of evidence.”',
+    n>=3?'Sila nods. “We have enough.” She passes you a note Vek slipped her. He’s offering to pay you to drop the case.':'Sila shakes her head. “We’re short of proof for a trial. We can still get the families their money.” She passes you a note from Vek offering to pay you to walk away.',
+    'Outside, a groom is holding Vek’s horse. Vek catches your eye and rests a hand on his pistol.'],
+   ask:'How much of the sale money do I keep?',say:'“You’ve proved they’re yours. The bank will sell them and take what you still owe on the original loan. I’ve written down what you’ll get in each case.”',
    choices:[
-    option('Put Vek on trial and speak for Daro', 'The priestess calls for a vote. Three seals go down in hot wax. The man in the doorway reaches for his sword belt. Two of his own troopers reach him first.',{cash:90,morality:10,rep:4,blocked:!enough?'Requires three exhibits. You can still restore the families below.':'',ending:'The empty chair'}),
-    option('Petition for restitution for all twelve households','You read each name twice. Once for the clerk and once for the people waiting outside. At the twelfth, the woman beside the door laughs and puts her hands over her mouth. She recognizes her own voice.',{cash:65,morality:12,rep:3,ending:'Supper for twelve'}),
-    option('Take Vek’s money and withdraw the complaint','The offer is payable to bearer. The clerk lets you borrow her pen and then asks you to keep it.',{cash:165,morality:-16,rep:-2,ending:'Paid in full'}),
-    option('Meet Vek alone in the street','You step off the curb. He gets his gun halfway out. When the ringing stops, Nell is holding the reins of two horses and a boy is running for the Guard.',{cash:90,morality:-10,wanted:2,rep:-3,ending:'High sun'})]
+    option('Put Vek on trial, recover the stolen payments and ask for mercy for Daro','The priestess calls for a vote. Vek’s deputy takes the empty chair. Three seals go down in hot wax. Vek reaches for his gun. Two of his own men get there first.',{cash:90,morality:10,rep:4,blocked:n<3?'You need three pieces of evidence for a trial. You can still ask the court to repay the families.':'',ending:'The empty chair'}),
+    option('Use part of your payout to repay the families now and let Vek go free','You read each name twice. Once for the clerk and once for the people waiting outside. At the twelfth, the woman beside the door laughs and puts her hands over her mouth. She recognizes her own voice.',{cash:65,morality:12,rep:3,ending:'Supper for twelve'}),
+    option('Take Vek’s bribe and drop the families’ claim','Vek hands you a bank draft. Sila lends you her pen to sign the withdrawal. When you offer it back, she tells you to keep it.',{cash:165,morality:-16,rep:-2,ending:'Paid in full'}),
+    option('Challenge Vek to a gunfight outside the courthouse','You step off the curb. Vek gets his gun halfway out. When the ringing stops, Nell is holding the reins of two horses and a boy is running for the guard.',{cash:90,morality:-10,wanted:2,rep:-3,ending:'High sun'})]
   };
  }
  function verdict(f){
   const last=f.entries.at(-1),saved=entry(f,8).choice===0,spoke=entry(f,3).choice===0;
   return [
-   ['Vek serves out his term counting rivets at the yards. His impounded pay covers the twelve households down to the last loaf. The Guard tries to put a new man in his chair. The cup houses send twelve delegates instead.',
-    'The back payments come out of your share of the sale and a collection at the port. Vek keeps his braid. The next time his escort rides through Neshavur, every door stands open and every household counts the riders aloud.',
-    'Vek rides north with a fresh roll of blank vouchers. Ressa’s petition comes back marked “No such household.” Your account at the bank earns interest for the first time.',
-    'They bury Vek in his dress coat. His deputy keeps the payroll. There is a price on your head before you get to the livery. Nell makes the boy putting up the bill correct the spelling of your name.'][last.choice],
-   last.choice===0?(spoke?'Daro works his sentence on your old freight line. His first pay envelope contains a bill from Nell for two hats.':'Daro’s signed confession buys him a shorter term. Ressa visits on every visiting day.'):last.choice===1?'Ressa brings her brother a hot meal at the yard every week. He learns to write with the other hand.':'Daro takes the whole charge for the robbery. The last time you see him, he has two fingers hooked through the wire of the prison car.',
-   saved?'Nell sends a picture of the cup house. At the long table you can pick out every face. She has written their names on the back, just in case.':'A receipt arrives addressed to you in the court clerk’s hand. It acknowledges delivery of the entire courthouse. You can see the courthouse from your window. Tonight there is a light in every room below the street.',
-   ...(entry(f,19)?[entry(f,19).choice===0?'The freight office posts a copy of Nell’s statement. Under the line where she signed, four other drivers have written down the names of the men who used their numbers.':'Nell brings the new plate to the yard. Where her old number hung there’s half an apple, fresh enough that the cut is still white.']:[]),
-   'The bank sells your twelve diamonds and cancels the note. Your net payment, including any settlement, is '+money(last.cash)+'.'
+   ['The court convicts Vek and takes his pay to cover every missed allowance. He spends his sentence counting rivets at the shipyard. When the guard tries to fill his seat on the court, the twelve families send a delegate of their own.',
+    'Your share of the diamond sale and a collection at the port cover the missing payments. Vek keeps his command. The next time his guards ride through Neshavur, every door stands open and every family counts the riders aloud.',
+    'Vek rides north with a fresh book of blank vouchers. Ressa’s request for a hearing comes back marked “No such household.” For the first time in years, your account earns interest.',
+    'They bury Vek in his dress coat. His deputy keeps the stolen money. There’s a price on your head before you reach the stable. Nell makes the boy putting up the notice correct the spelling of your name.'][last.choice],
+   last.choice===0?(spoke?'Daro serves a shorter sentence working on your old freight line. Nell sends him a bill for the hat. He sends back a new one with a note tucked inside. “I’m sorry. I should have come to you first.”':'Daro’s confession earns him a shorter sentence. Ressa visits every week.'):last.choice===1?'Daro goes to prison for the robbery. Ressa brings him a hot meal every week. He learns to write with his other hand.':'Daro takes the whole blame for the robbery. The last time you see him, he has two fingers hooked through the wire of the prison car.',
+   ...(entry(f,19)?[entry(f,19).choice===0?'The freight office posts Nell’s statement. Under her signature, four other drivers have written the names of men who used their license numbers.':'Nell brings her new plate to the yard. Where the old number used to hang, someone has left half an apple. The cut is still white.']:[]),
+   saved?'Nell sends you a picture of supper at the cup house. At the long table you can pick out every face. She’s written their names on the back, just in case.':'A receipt arrives in Sila’s handwriting. It acknowledges delivery of the entire courthouse. You can see the courthouse from your window. Tonight there’s a light in every room below the street.',
+   'The bank sold your twelve diamonds and paid off your loan. You received '+money(last.cash)+' after the settlement.'
   ];
  }
  function info(f){
   const n=proof(f).length;
-  return stones(f)+'/12 diamonds recovered · '+n+(n===1?' exhibit':' exhibits');
+  return stones(f)+'/12 diamonds recovered · '+(f.ending?n+(n===1?' piece of evidence':' pieces of evidence'):n>=3?'Enough evidence for trial':'Evidence for trial '+n+'/3');
  }
  function readout(f){
   const n=stones(f);
@@ -11176,25 +11240,25 @@ const Diamonds=(()=>{
  // belongs in the signed account. Old entries get the same field notes.
  function lesson(i,where){
   const notes=[
-   ['Following a lead','journal','Journal','Choose either lead first. Both towns matter. Your first stop changes which evidence is left at the second. Return to the Journal to plan each leg or resume a decision.'],
+   ['Following a lead','journal','Journal','You’ll visit both towns. The first has four diamonds. The second has a lead on Daro. Return to the Journal to plan each leg or resume a decision.'],
    null,null,
    ['The cost of a favor','morality','Morality','Kindness can lower fares. A fearsome name can improve illicit rewards. Wanted measures trouble with the law separately. Check the consequences under each choice.'],
    ['Reading the weather','route','Route','Read the outlook before leaving. Weather can interrupt a journey even when you hide the map effects. At the gate, compare the direction of the water with the tracks.'],
-   ['Keeping evidence','journal','Journal','Examine a clue to open a new choice. Taking the stones alone may cost you testimony. You can retry a deduction freely. Three independent exhibits will support a trial.'],
+   ['Keeping evidence','journal','Journal','Answer a question to unlock another choice. You can try again as often as you like. Collect evidence from three different sources to put Vek on trial.'],
    ['A hearing at the Shared Cup','cup','Household','Read the local congregation’s custom in the Shared Cup. Public hearings let you decide disputes on the road. Your household keeps a record of your rulings.'],
    ['Wanted at the port','morality','Morality','Theft can raise Wanted even when you have a good reputation. Patrols can inspect your cargo. Repeated arrests carry heavier penalties.'],
-   ['Two kinds of proof','journal','Journal','Count recovered stones and exhibits separately. You can recover all twelve and still lack the evidence to prosecute. Your decision here changes what follows you home.'],
-   ['After judgment','contracts','Contracts','A settlement pays once. The world stays open. Carry six personal contracts for the League and you can also investigate the ferry case through Switch stories in the Journal.'],
+   ['Two kinds of proof','journal','Journal','Recovering the diamonds settles your debt. Putting Vek on trial also takes evidence from three different sources. Your decision here changes what follows you home.'],
+   ['After judgment','contracts','Contracts','You’re paid once. Keep trading after the hearing. Once you’ve delivered six League contracts yourself, open Switch stories in the Journal to investigate the ferry case.'],
    ['Room in your hold','cargo','Cargo','Signing a personal contract reserves hold space until delivery. Sell loose goods in Cargo to make room. Recovered diamonds stay sealed in your case file.'],
    ['Fares and transfers','route','Route','Check the fare and the tickets for each leg before departure. Compare the total with a contract’s pay and allow time to buy missing tickets.'],
    ['Trading on the way','market','Market · Highland wool','Find highland wool and compare the asking price with the next port’s bid. A bolt takes two spaces. Carry one to Meruvet to help the watch, or sell it through Cargo. Prices can change.'],
-   ['Camp in transit','account','Account','Use Camp while moving to rest or check supplies. Hunt on land and fish on water. Rest spends time against deadlines. Choose Continue travelling to resume. Check camp upgrades in Account.'],
+   ['Camp in transit','account','Account','Use Camp while moving to rest or check supplies. Hunt on land and fish on water. Time passes while you rest, so check your delivery deadlines. Choose Continue travelling to resume. Check camp upgrades in Account.'],
    ['Ferry passage','route','Route','This delta service runs to Eshevar. Plan a separate route to Neshavur. You can save a ferry ticket for the river to Urdavel. Equip Meruvet’s Torn Passage keepsake to trim ferry fares by 16%.'],
    ['Six allowances','cup','Household','In Stipends, each service draws on its own balance. Transport can buy tickets. The journey fare is separate. Unused balances reset at the next monthly issue.'],
    ['The River Post','lore','Lore Atlas','Search for River Post in the Lore Atlas. Local customs can settle disputes. At a river quay, use Public ferries in Route to select a specific crossing.'],
    ['The moving court','orath','Orath','Follow the gathering to trade or take missions. The Red Vigil is optional. From the third degree, the gifts require feeding. Hunting animals for blood at camp adds no Wanted. Hunting a traveler adds one Wanted level.'],
    ['Letters of marque','shipyard','Shipyard','Open Privateer contracts under Commissions & special jobs on the contract board. You need your ship in port to sail. A signed commission covers its target. Raiding other ships is piracy. Deep water reduces the chance of witnesses but makes convoy fights harder.'],
-   ['Preparing your case','journal','Journal','Review Exhibits for the hearing. Sworn testimony adds a source. Repeating a statement cannot add another. Restitution remains possible with any number of exhibits.']
+   ['Preparing your case','journal','Journal','Open Evidence for the hearing in the Journal. Three separate sources allow a trial. You can still help the families get their money back with fewer than three.']
   ];
   if(i===1||i===2)return where==='Temrakh'?
    ['Inspecting a clue','journal','Journal','Question the witness and inspect the wrapper. A wrong answer gives a hint. The Journal saves the finding and the choice you finally make.']:
@@ -11251,10 +11315,10 @@ const Diamonds=(()=>{
  }
  function journal(f){
   const progress=f.ending?'Case closed · '+f.entries.length+' of '+sequence.length+' chapters recorded':'Chapter '+chapter(current(f))+' of '+sequence.length;
-  return '<h3>'+title+'</h3><p>'+progress+'</p>'+readout(f)+
+  return '<h3>'+title+'</h3><p>'+progress+'</p>'+readout(f)+recap(f)+
    (gapCount(f)?'<div class="stoneGaps"><strong>New chapters in your case file</strong><p>Play the scenes added along your route, starting with chapter '+chapter(firstGap(f))+'. No travel required. Your original choices and '+(f.ending?'ending':'next destination')+' stay in place.</p>'+gapButton(f)+'</div>':'')+
    '<p>'+esc(lead(f))+'</p>'+action(f,false)+
-   '<details><summary>Exhibits for the hearing · '+proof(f).length+'</summary><p>Three independent exhibits will support a prosecution. Your sealed diamonds travel separately from market goods.</p>'+paragraphs(proof(f))+'</details>'+
+   '<details><summary>Evidence for the hearing · '+proof(f).length+'</summary><p>You need evidence from three different sources to put Vek on trial. The diamonds are yours to keep until the hearing. They take up no cargo space.</p>'+paragraphs(proof(f))+'</details>'+
    f.entries.map(e=>'<details data-chapter="'+(chapter(e.id)-1)+'"><summary>'+chapter(e.id)+' · '+esc(e.title)+' · '+esc(e.where)+'</summary>'+plate(e.where,e.id,e.variant)+transcript(e)+'</details>').reverse().join('')+
    '<details><summary>Letter from the Registrar · League '+leagueTutorialCount()+'/6</summary>'+leagueWelcomeLetter()+'</details>';
  }
@@ -11334,20 +11398,20 @@ const Diamonds=(()=>{
   return body;
  }
  function effects(o){
-  return [o.ticket?(o.ticket==='ferry'?'Ferry':'Rail')+' ticket +1':'',o.wool?'Highland wool −1':'',o.stones?'+'+o.stones+' diamonds':'',o.proof?'Exhibit · '+o.proof:'',o.cash?'+'+money(o.cash):'',o.morality?Morality.preview(o.morality):'',o.rep?'Reputation '+(o.rep>0?'+':'')+o.rep:'',o.wanted?'Wanted +'+o.wanted+' (max 5)':''].filter(Boolean).join(' · ');
+  return [o.ticket?(o.ticket==='ferry'?'Ferry':'Rail')+' ticket +1':'',o.wool?'Highland wool −1':'',o.stones?'+'+o.stones+' diamonds':'',o.proof?'Evidence · '+o.proof:'',o.cash?'+'+money(o.cash):'',o.morality?Morality.preview(o.morality):'',o.rep?'Reputation '+(o.rep>0?'+':'')+o.rep:'',o.wanted?'Wanted +'+o.wanted+' (max 5)':''].filter(Boolean).join(' · ');
  }
  function show(st,memory=false){
   if(modalOpen||state.travel||state.conditionHold||document.querySelector('#rivalModal:not(.hidden),#civicModal:not(.hidden),#incidentModal:not(.hidden),dialog[open]'))return;
   const f=file(st),pending=memory?firstGap:current,i=pending(f);
   if(i==null)return;
   const s=scene(f,i),t=s.test,where=place(f,i);
-  const note=memory?'<p class="stoneGaps"><b>From the missing pages</b> · '+(f.ending?'Your verdict and rewards are settled.':'New evidence can still help at the hearing.')+' These choices change no money, supplies or standing.</p>':readout(f);
+  const note=memory?'<p class="stoneGaps"><b>From the missing pages</b> · '+(f.ending?'Your verdict and rewards are settled.':'New evidence can still help at the hearing.')+' Your money, supplies and standing stay the same.</p>':readout(f);
   const body=display(s.title,'<div class="studio-kicker">'+title+' · '+chapter(i)+' / '+sequence.length+' · '+esc(where)+'</div><h2>'+esc(s.title)+'</h2>'+note+
    '<section class="stoneScene">'+plate(where,i,s.variant)+paragraphs(s.text)+'</section>'+
    '<details class="stoneVoice" data-witness '+(f.heard[i]?'open':'')+'><summary>'+face(s.who)+'<span>'+esc(s.ask)+'</span></summary><p>'+esc(s.say)+'</p></details>'+
    fieldNote(i,where,f,memory)+
    (t?'<fieldset class="stoneTest"><legend>'+esc(t.action)+'</legend>'+t.answers.map((a,j)=>'<button type="button" data-examine="'+j+'">'+esc(a)+'</button>').join('')+'<p role="status"></p></fieldset>':'')+
-   (i===9?'<h3>Exhibits filed · '+proof(f).length+'</h3>'+paragraphs(proof(f))+'<p>Choose a final settlement. The amount includes the net sale of your diamonds. Your trading career continues.</p>':'')+
+   (i===9?'<h3>Evidence filed · '+proof(f).length+'</h3>'+paragraphs(proof(f))+'<p>Each amount shows what you’ll receive after the bank takes its share. You can keep trading after the hearing.</p>':'')+
    '<div data-decisions></div><button type="button" class="studio-close" data-back>Decide later</button>');
   const study=body.querySelector('[data-study]');
   study.onclick=()=>{
@@ -11373,7 +11437,7 @@ const Diamonds=(()=>{
     label:o.label,reply:o.reply,needs:o.needs,proof:f.ending?undefined:o.proof
    }:o);
    panel.innerHTML=choices.map((o,j)=>{
-    const lock=o.blocked||(o.needs&&!f.examined[i]?.solved?'Examine the clue above to unlock':'');
+    const lock=o.blocked||(o.needs&&!f.examined[i]?.solved?'Answer the question above to unlock this choice.':'');
     return '<button type="button" class="studio-choice" data-diamond-choice="'+j+'" '+(lock?'disabled':'')+'><strong>'+esc(o.label)+'</strong><span>'+esc(effects(o))+'</span>'+(lock?'<span>'+esc(lock)+'</span>':'')+'</button>';
    }).join('');
    panel.querySelectorAll('button').forEach((b,j)=>b.onclick=()=>{
@@ -11833,7 +11897,7 @@ for(const rows of [MUNDANE_EVENTS,SCANDAL_EVENTS,SPOOKY_EVENTS])for(const [title
  add('Encounters','Dusk herons and name moths','White moths rise from the old delta locks to feed on names in damp ink. Cup keepers set a light on a flat rock away from their books. The dusk herons come to feed, and the missing letters reappear.');
  if(Diamonds.active(state.studio)){
   const f=Diamonds.file(studioData());
-  add('Your chronicle',Diamonds.title,Diamonds.info(f),Diamonds.lead(f),'Open the Journal to follow the case. Three exhibits will support a prosecution at the hearing.');
+  add('Your chronicle',Diamonds.title,Diamonds.info(f),Diamonds.lead(f),'Open the Journal to follow the case. Bring evidence from three different sources to put Vek on trial.');
   f.entries.forEach((e,i)=>add('Your chronicle',(i+1)+'. '+e.title,e.where,...e.text,e.interview?e.say:'',e.finding,e.label,e.reply,e.effects));
   return entries;
  }
