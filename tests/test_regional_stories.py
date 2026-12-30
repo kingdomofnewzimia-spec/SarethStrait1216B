@@ -136,11 +136,14 @@ def test_regional_stories():
             st.campaign='cities-that-never-were'
             st.chapters={0:{choice:1}}
             st.pursuit='ferry'
-            state.contracts.push({caseLeg:1,accepted:true,done:false,id:'old-load'})
+            const load=cityCommission('Veyrath')
+            state.contracts.push({...load,good:'paper',cityOrder:false,caseLeg:1,accepted:true,done:false,id:'old-load'})
             renderCaseJournal()
+            renderChronicleGuide()
         }''')
         assert js("state.studio.pursuit") == 'diamonds'
         assert js("state.contracts.at(-1).id==='old-load'&&state.contracts.at(-1).caseLeg==null")
+        assert js("state.contracts.at(-1).dest==='Veyrath'&&state.contracts.at(-1).good==='paper'")
         assert js("state.studio.books.reedcall.entries.length") == 20
         assert not errors, errors
 
