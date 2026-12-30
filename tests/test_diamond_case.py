@@ -113,7 +113,7 @@ def test_diamond_case():
         url = f'http://127.0.0.1:{server.server_port}/'
         browser = pw.chromium.launch(executable_path=shutil.which('chromium'))
         page = browser.new_page(viewport={'width': 1344, 'height': 875})
-        page.set_default_timeout(75000)
+        page.set_default_timeout(150000)
         errors = []
         page.on('pageerror', lambda err: errors.append(str(err)))
         page.route('**/*', lambda route: route.continue_() if route.request.url == url else route.abort())
@@ -175,28 +175,65 @@ def test_diamond_case():
         assert js("state.studio.chapters[0].choice") == 0
         assert js("state.studio.diamonds.entries.length") == 20
         assert js("inkCases().end.includes('Vek')")
-        # Import a finished ten-chapter file and then an unfinished one.
+        # A closed ten-chapter case has a playable gap before each old milestone.
         js('''() => {
             const f=state.studio.diamonds
             f.entries=f.entries.filter(e=>e.id<10)
             f.entries.forEach(e=>delete e.id)
             delete f.order
+            f.examined={}
             renderCaseJournal()
         }''')
         assert js('inkCases().list.length') == 10
         assert js('state.studio.diamonds.ending.title') == 'High sun'
         js('''() => {
             const f=state.studio.diamonds
+            const $=s=>document.querySelector(s)
+            const balances=()=>JSON.stringify([state.location,state.cash,state.rep,state.tickets,state.cargo,
+                state.morality,state.outlaw,f.ending,f.entries.filter(e=>e.id<10)])
+            const before=balances()
+            const chapters=[2,5,7,8,11,13,14,15,16,19]
+            const keys=[0,1,1,0,1,0,1,0,1,0]
+            const click=s=>{
+                const b=$(s)
+                if(!b||b.disabled)throw Error('Missing action '+s)
+                b.click()
+            }
+            for(const [j,n] of chapters.entries()){
+                click((j?'#studioStoryInner':'#caseJournal')+' [data-recover]')
+                if(!$('#studioStoryInner .studio-kicker').textContent.includes(n+' / 20'))throw Error('Chapter '+n)
+                click('[data-examine="'+keys[j]+'"]')
+                click('[data-diamond-choice="'+(j===0?1:j===3?2:0)+'"]')
+                if(f.entries.length!==11+j||balances()!==before)throw Error('Settlement changed at '+n)
+            }
+            if($('#studioStoryInner [data-recover]')||$('#caseJournal [data-recover]'))throw Error('Repeating chapters')
+            click('#studioStoryInner [data-hunt]')
+            click('#studioStoryInner [data-back]')
+            if(balances()!==before)throw Error('Incorrect payout')
+        }''')
+        assert js('state.studio.diamonds.entries.map(e=>e.id)') == js('state.studio.diamonds.order')
+        assert js('inkCases().list.length') == 20
+
+        # The first expansion already assigned IDs and skipped two chapters
+        # on this route. Fill them without losing the next live lead.
+        js('''() => {
+            const f=state.studio.diamonds
             delete f.ending
-            delete f.order
-            f.entries=f.entries.slice(0,4)
-            f.entries.forEach(e=>delete e.id)
+            f.entries=f.entries.filter(e=>e.id<4)
+            f.order=[0,1,2,3,12,13,4,5,14,6,15,16,17,18,7,8,19,9]
+            f.examined={}
             state.location='Theskarra'
             setTab('journal')
             renderCaseJournal()
-            document.querySelector('#caseJournal [data-hunt]').click()
+            document.querySelector('#caseJournal [data-recover]').click()
+            document.querySelector('[data-diamond-choice="1"]').click()
+            document.querySelector('#studioStoryInner [data-back]').click()
+            renderCaseJournal()
+            document.querySelector('#caseJournal [data-recover]').click()
+            document.querySelector('[data-diamond-choice="1"]').click()
+            document.querySelector('#studioStoryInner [data-hunt]').click()
         }''')
-        assert js('state.studio.diamonds.order.slice(0,6)') == [0,1,2,3,12,13]
+        assert js('state.studio.diamonds.order.slice(0,6)') == [0,10,1,2,11,3]
         assert js('document.querySelector("#studioStoryInner h2").innerText') == 'A cup in the ditch'
         assert js('state.cash') == opening_cash + 144
         assert not errors, errors

@@ -10802,17 +10802,25 @@ const Diamonds=(()=>{
  const title='The Thirteenth Stone';
  const active=st=>st?.pursuit?st.pursuit==='diamonds':!Object.keys(st?.chapters||{}).length;
  // Scene IDs 0–9 also key interviews and deductions in the original saves.
- // Preserve signed testimony and insert only scenes ahead of an existing case.
+ // The live lead follows the furthest signed scene. Earlier gaps stay playable
+ // from the Journal, even in an imported case with an existing verdict.
  const sequence=[0,10,1,2,11,3,12,13,4,5,14,6,15,16,17,18,7,8,19,9];
+ const chapter=id=>sequence.indexOf(id)+1;
  function file(st){
   const f=st.diamonds||={entries:[],examined:{},heard:{}};
-  if(!f.order){
-   const past=f.entries.map((e,i)=>e.id=i);
-   f.order=past.concat(sequence.slice(sequence.indexOf(past.at(-1))+1));
+  if(!f.order||f.order.length!==sequence.length){
+   // Original saves had positional keys. The first expansion already stored
+   // scene IDs but sometimes saved a shortened order. Keep those IDs intact.
+   f.entries.forEach((e,i)=>{e.id??=f.order?.[i]??i});
+   f.order=sequence.slice();
   }
   return f;
  }
- const current=f=>f.order[f.entries.length];
+ const frontier=f=>chapter(f.entries.at(-1)?.id);
+ const current=f=>sequence[frontier(f)];
+ const gapCount=f=>frontier(f)-f.entries.length;
+ const firstGap=f=>gapCount(f)?sequence[f.entries.findIndex((e,i)=>e.id!==sequence[i])]:undefined;
+ const gapLabel=f=>gapCount(f)===1?'Play last missing chapter':'Play missing chapters · '+gapCount(f)+' left';
  const entry=(f,id)=>f.entries.find(e=>e.id===id);
  const cast={
   dispatch:[17,'Ilen','Railway dispatcher'],
@@ -10846,6 +10854,7 @@ const Diamonds=(()=>{
   'Intercept the Low Bell with Captain Senn.','Help Nell correct the court register.'];
  function lead(f){
   const i=current(f);
+  if(f.ending&&gapCount(f))return f.ending.title+' · Missing chapters available in the Journal';
   return f.ending?f.ending.title+' · Case closed':(i?place(f)+' · ':'')+nextSteps[i];
  }
  function local(f){
@@ -10861,8 +10870,8 @@ const Diamonds=(()=>{
   if(state.location==='Veyrath')return f.ending.lines[0];
   return '';
  }
- function scene(f){
-  const i=current(f),fast=i===1,backed=entry(f,3)?.choice===0;
+ function scene(f,i=current(f)){
+  const fast=i===1,backed=entry(f,3)?.choice===0;
   const option=(label,reply,fx={})=>({label,reply,...fx});
   const test=(action,answers,key,hint,found)=>({action,answers,key,hint,found});
   // Each scene is built from signed decisions. Archive the actual account seen
@@ -10998,7 +11007,7 @@ const Diamonds=(()=>{
     option('Leave the bills so the miller can press her own claim','She folds them up and slips them into her boot. “Ask Enna what became of the blankets. I lost a winter to those.”',{morality:2})]
   };
   if(i===13){
-   const camped=f.camped,hasWool=state.cargo.wool>0;
+   const camped=f.camped,hasWool=state.cargo.wool>0||i===firstGap(f);
    return {
     title:'The dry side of the fire',who:'enna',
     text:[camped?'Enna asks how you banked your last fire. When you show her at the watch camp, she kneels to look. “You’ve picked up a follower,” she says. She shows you the prints at the edge of the ash.':'At the cutters’ camp above Meruvet, Enna moves a lantern around the fire ring. A line of little prints comes up out of the ash.',
@@ -11221,9 +11230,9 @@ const Diamonds=(()=>{
    default:return '';
   }
  }
- function fieldNote(i,where,f){
+ function fieldNote(i,where,f,memory=false){
   const [name,tab,label,tip]=lesson(i,where);
-  const status=f&&live(i,f);
+  const status=f&&!memory&&live(i,f);
   return '<details class="stoneTip"><summary>Field notes · '+esc(name)+'</summary><p>'+esc(tip)+'</p>'+
    (status?'<p><b>'+esc(status)+'</b></p>':'')+
    (f?'<button type="button" data-study="'+tab+'">Open '+label+'</button> <small>Resume in the Journal</small>':'')+'</details>';
@@ -11235,21 +11244,37 @@ const Diamonds=(()=>{
    '<p><strong>'+esc(e.label)+'</strong><br>'+esc(e.reply)+'</p><p>'+esc(e.effects)+'</p>'+fieldNote(e.id,e.where);
  }
  function files(f){
-  return {title,art:i=>plate(f.entries[i].where,f.entries[i].id,f.entries[i].variant),next:info(f)+' · '+lead(f),list:f.entries.map((e,i)=>[i,'<h3>'+esc(e.title)+'</h3>'+transcript(e),e.title,e.where,e.proof||e.finding||e.reply]),end:f.ending?.lines.join(' ')};
+  return {title,art:i=>{
+   const e=entry(f,sequence[i]);
+   return plate(e.where,e.id,e.variant);
+  },next:f.entries.length+' of '+sequence.length+' chapters recorded · '+info(f)+' · '+lead(f),list:f.entries.map(e=>[chapter(e.id)-1,'<h3>'+esc(e.title)+'</h3>'+transcript(e),e.title,e.where,e.proof||e.finding||e.reply]),end:f.ending?.lines.join(' ')};
  }
  function journal(f){
-  return '<h3>'+title+'</h3><p>'+(f.ending?'Case closed':'Chapter '+(f.entries.length+1)+' of '+f.order.length)+'</p>'+readout(f)+'<p>'+esc(lead(f))+'</p>'+action(f)+
+  const progress=f.ending?'Case closed · '+f.entries.length+' of '+sequence.length+' chapters recorded':'Chapter '+chapter(current(f))+' of '+sequence.length;
+  return '<h3>'+title+'</h3><p>'+progress+'</p>'+readout(f)+
+   (gapCount(f)?'<div class="stoneGaps"><strong>New chapters in your case file</strong><p>Play the scenes added along your route, starting with chapter '+chapter(firstGap(f))+'. No travel required. Your original choices and '+(f.ending?'ending':'next destination')+' stay in place.</p>'+gapButton(f)+'</div>':'')+
+   '<p>'+esc(lead(f))+'</p>'+action(f,false)+
    '<details><summary>Exhibits for the hearing · '+proof(f).length+'</summary><p>Three independent exhibits will support a prosecution. Your sealed diamonds travel separately from market goods.</p>'+paragraphs(proof(f))+'</details>'+
-   f.entries.map((e,i)=>'<details data-chapter="'+i+'"><summary>'+(i+1)+' · '+esc(e.title)+' · '+esc(e.where)+'</summary>'+plate(e.where,e.id,e.variant)+transcript(e)+'</details>').reverse().join('')+
+   f.entries.map(e=>'<details data-chapter="'+(chapter(e.id)-1)+'"><summary>'+chapter(e.id)+' · '+esc(e.title)+' · '+esc(e.where)+'</summary>'+plate(e.where,e.id,e.variant)+transcript(e)+'</details>').reverse().join('')+
    '<details><summary>Letter from the Registrar · League '+leagueTutorialCount()+'/6</summary>'+leagueWelcomeLetter()+'</details>';
  }
- function action(f){
-  const label=f.ending?'Read the ending':state.travel?'Underway to '+state.travel.to:state.houseLife?.sandbox?'Resume the investigation':place(f)!==state.location?'Plan route to '+place(f):!f.entries.length?'Investigate the robbery':'Continue · '+scene(f).title;
-  return '<button type="button" data-hunt '+(state.travel&&!f.ending?'disabled':'')+'>'+esc(label)+'</button>';
+ function gapButton(f){
+  if(!gapCount(f))return '';
+  return '<button type="button" data-recover '+(state.travel?'disabled':'')+'>'+esc(state.travel?'Play missing chapters on arrival':gapLabel(f))+'</button>';
  }
- function bind(box,st){
+ function action(f,includeGaps=true){
+  const label=f.ending?'Read the ending':state.travel?'Underway to '+state.travel.to:state.houseLife?.sandbox?'Resume the investigation':place(f)!==state.location?'Plan route to '+place(f):!f.entries.length?'Investigate the robbery':'Continue · '+scene(f).title;
+  return (includeGaps?gapButton(f):'')+'<button type="button" data-hunt '+(state.travel&&!f.ending?'disabled':'')+'>'+esc(label)+'</button>';
+ }
+ function bind(box,st,receipt=false){
   const b=box.querySelector('[data-hunt]');
-  if(b)b.onclick=()=>follow(st);
+  if(b)b.onclick=()=>{if(receipt)closeStory();follow(st)};
+  const gaps=box.querySelector('[data-recover]');
+  if(gaps)gaps.onclick=()=>{
+   if(!playing()||state.travel||state.conditionHold||!active(st)||!gapCount(file(st)))return;
+   if(receipt)closeStory();
+   show(st,true);
+  };
  }
  function switcher(box,st){
   const b=document.createElement('button');
@@ -11273,7 +11298,7 @@ const Diamonds=(()=>{
  function guide(box,st){
   const f=file(st),i=f.entries.length;
   window.storyPin=i&&!f.ending?place(f):null;
-  const key=JSON.stringify(['stones',st.created,lead(f),info(f),state.location,state.travel?.to]);
+  const key=JSON.stringify(['stones',st.created,f.entries.length,lead(f),info(f),state.location,state.travel?.to]);
   if(box.dataset.key!==key){
    box.dataset.key=key;
    box.innerHTML='<strong>'+esc(f.ending?f.ending.title:scene(f).title)+'</strong><p>'+esc(lead(f))+'<br>'+esc(info(f))+'</p>'+action(f);
@@ -11311,13 +11336,16 @@ const Diamonds=(()=>{
  function effects(o){
   return [o.ticket?(o.ticket==='ferry'?'Ferry':'Rail')+' ticket +1':'',o.wool?'Highland wool −1':'',o.stones?'+'+o.stones+' diamonds':'',o.proof?'Exhibit · '+o.proof:'',o.cash?'+'+money(o.cash):'',o.morality?Morality.preview(o.morality):'',o.rep?'Reputation '+(o.rep>0?'+':'')+o.rep:'',o.wanted?'Wanted +'+o.wanted+' (max 5)':''].filter(Boolean).join(' · ');
  }
- function show(st){
+ function show(st,memory=false){
   if(modalOpen||state.travel||state.conditionHold||document.querySelector('#rivalModal:not(.hidden),#civicModal:not(.hidden),#incidentModal:not(.hidden),dialog[open]'))return;
-  const f=file(st),i=current(f),s=scene(f),t=s.test;
-  const body=display(s.title,'<div class="studio-kicker">'+title+' · '+(f.entries.length+1)+' / '+f.order.length+' · '+esc(state.location)+'</div><h2>'+esc(s.title)+'</h2>'+readout(f)+
-   '<section class="stoneScene">'+plate(state.location,i,s.variant)+paragraphs(s.text)+'</section>'+
+  const f=file(st),pending=memory?firstGap:current,i=pending(f);
+  if(i==null)return;
+  const s=scene(f,i),t=s.test,where=place(f,i);
+  const note=memory?'<p class="stoneGaps"><b>From the missing pages</b> · '+(f.ending?'Your verdict and rewards are settled.':'New evidence can still help at the hearing.')+' These choices change no money, supplies or standing.</p>':readout(f);
+  const body=display(s.title,'<div class="studio-kicker">'+title+' · '+chapter(i)+' / '+sequence.length+' · '+esc(where)+'</div><h2>'+esc(s.title)+'</h2>'+note+
+   '<section class="stoneScene">'+plate(where,i,s.variant)+paragraphs(s.text)+'</section>'+
    '<details class="stoneVoice" data-witness '+(f.heard[i]?'open':'')+'><summary>'+face(s.who)+'<span>'+esc(s.ask)+'</span></summary><p>'+esc(s.say)+'</p></details>'+
-   fieldNote(i,state.location,f)+
+   fieldNote(i,where,f,memory)+
    (t?'<fieldset class="stoneTest"><legend>'+esc(t.action)+'</legend>'+t.answers.map((a,j)=>'<button type="button" data-examine="'+j+'">'+esc(a)+'</button>').join('')+'<p role="status"></p></fieldset>':'')+
    (i===9?'<h3>Exhibits filed · '+proof(f).length+'</h3>'+paragraphs(proof(f))+'<p>Choose a final settlement. The amount includes the net sale of your diamonds. Your trading career continues.</p>':'')+
    '<div data-decisions></div><button type="button" class="studio-close" data-back>Decide later</button>');
@@ -11335,22 +11363,38 @@ const Diamonds=(()=>{
    if(tab==='cup')CupBook.open(i===6?1:0,i===15?4:0);
    if(tab==='orath')Orath.open(0);
   };
-  f.presented=i;save();
+  if(!memory)f.presented=i;
+  save();
   const witness=body.querySelector('[data-witness]');
-  witness.ontoggle=()=>{if(witness.open&&current(f)===i){f.heard[i]=true;save()}};
+  witness.ontoggle=()=>{if(witness.open&&pending(f)===i){f.heard[i]=true;save()}};
   function options(){
    const panel=body.querySelector('[data-decisions]');
-   const choices=scene(f).choices;
+   const choices=s.choices.map(o=>memory?{
+    label:o.label,reply:o.reply,needs:o.needs,proof:f.ending?undefined:o.proof
+   }:o);
    panel.innerHTML=choices.map((o,j)=>{
     const lock=o.blocked||(o.needs&&!f.examined[i]?.solved?'Examine the clue above to unlock':'');
     return '<button type="button" class="studio-choice" data-diamond-choice="'+j+'" '+(lock?'disabled':'')+'><strong>'+esc(o.label)+'</strong><span>'+esc(effects(o))+'</span>'+(lock?'<span>'+esc(lock)+'</span>':'')+'</button>';
    }).join('');
    panel.querySelectorAll('button').forEach((b,j)=>b.onclick=()=>{
-    if(b.disabled||!b.isConnected||!modalOpen||!active(st)||state.studio!==st||state.travel||i!==current(f)||place(f)!==state.location)return;
+    if(b.disabled||!b.isConnected||!modalOpen||!active(st)||state.studio!==st||state.travel||i!==pending(f)||(!memory&&where!==state.location))return;
     const o=choices[j];
     if(!i)f.origin=state.location;
     if(o.wool&&!(state.cargo.wool>0))return;
-    const entry={id:i,variant:s.variant,where:state.location,title:s.title,text:s.text,who:s.who,ask:s.ask,say:s.say,interview:!!f.heard[i]||witness.open,finding:f.examined[i]?.solved?t.found:'',choice:j,label:o.label,reply:o.reply,proof:o.proof,stones:o.stones||0,cash:o.cash||0,effects:effects(o)};
+    const entry={id:i,variant:s.variant,where,title:s.title,text:s.text,who:s.who,ask:s.ask,say:s.say,interview:!!f.heard[i]||witness.open,finding:f.examined[i]?.solved?t.found:'',choice:j,label:o.label,reply:o.reply,proof:o.proof,stones:o.stones||0,cash:o.cash||0,effects:effects(o)};
+    if(memory){
+     entry.effects=entry.effects||'Recorded in the Journal';
+     // Insert before later testimony so the original verdict stays last.
+     f.entries.splice(chapter(i)-1,0,entry);
+     save();renderCaseJournal(st);renderChronicleGuide();playTone(620);
+     const next=firstGap(f);
+     const receipt=display(s.title,'<div class="studio-kicker">Chapter '+chapter(i)+' · '+esc(where)+'</div><h2>'+esc(entry.label)+'</h2><p>'+esc(entry.reply)+'</p><p>'+esc(entry.effects)+'</p>'+
+      '<h3>'+f.entries.length+' of '+sequence.length+' chapters recorded</h3>'+
+      (next!=null?'<p>Next missing chapter · '+esc(place(f,next))+' · '+esc(scene(f,next).title)+'</p>':'<p>'+esc(lead(f))+'</p>')+
+      action(f)+'<button class="studio-close" type="button" data-back>Return to journey</button>');
+     bind(receipt,st,true);
+     return;
+    }
     if(o.ticket)state.tickets[o.ticket]=(state.tickets[o.ticket]||0)+1;
     if(o.wool){state.cargo.wool--;if(!state.cargo.wool)delete state.cargo.wool}
     f.entries.push(entry);
@@ -11363,7 +11407,7 @@ const Diamonds=(()=>{
     save();refresh();renderChronicleGuide();playTone(620);
     if(f.ending){finish(f);return}
     const receipt=display(s.title,'<div class="studio-kicker">'+title+' · '+esc(state.location)+'</div><h2>'+esc(entry.label)+'</h2>'+readout(f)+'<p>'+esc(entry.reply)+'</p><p>'+esc(entry.effects)+'</p><h3>Next lead</h3><p>'+esc(lead(f))+'</p>'+action(f)+'<button class="studio-close" type="button" data-back>Return to journey</button>');
-    receipt.querySelector('[data-hunt]').onclick=()=>{closeStory();follow(st)};
+    bind(receipt,st,true);
    });
   }
   function examine(){
@@ -11372,14 +11416,15 @@ const Diamonds=(()=>{
    body.querySelector('.stoneTest [role=status]').textContent=answer?(answer.solved?t.found:t.hint):'';
    body.querySelectorAll('[data-examine]').forEach((b,j)=>{
     b.disabled=!!answer?.solved;
-    b.onclick=()=>{if(i!==current(f)||b.disabled)return;f.examined[i]={solved:j===t.key};save();examine();options()};
+    b.onclick=()=>{if(i!==pending(f)||b.disabled)return;f.examined[i]={solved:j===t.key};save();examine();options()};
    });
   }
   examine();options();
  }
  function finish(f){
   const e=f.entries.at(-1);
-  display(f.ending.title,'<div class="studio-kicker">'+title+' · Case closed</div><h2>'+esc(f.ending.title)+'</h2>'+readout(f)+'<p><strong>'+esc(e.label)+'</strong></p>'+paragraphs([e.reply,...f.ending.lines])+'<p>'+esc(e.effects)+'</p><button type="button" class="studio-choice" data-back>Continue trading</button>');
+  const body=display(f.ending.title,'<div class="studio-kicker">'+title+' · Case closed</div><h2>'+esc(f.ending.title)+'</h2>'+readout(f)+'<p><strong>'+esc(e.label)+'</strong></p>'+paragraphs([e.reply,...f.ending.lines])+'<p>'+esc(e.effects)+'</p>'+gapButton(f)+'<button type="button" class="studio-choice" data-back>Continue trading</button>');
+  bind(body,state.studio,true);
  }
  return {active,file,title,info,lead,local,guide,present,follow,files,bind,journal,drawJournal,switcher,action};
 })();
@@ -15147,7 +15192,7 @@ function menu(){
  }
  list.append(fresh,files,guide)
  list.firstElementChild.classList.add('gilded')
- title.append(sigil,heading,tag('div','straitEdition','The Living Strait'),list)
+ title.append(sigil,heading,tag('div','straitEdition','The Living Strait · 20 chapters'),list)
  stage.innerHTML='<div class="chapterLabel">New journey</div><h2>Choose your path</h2>'
  const detail=tag('div','modeDetail')
  detail.setAttribute('aria-live','polite')
@@ -15705,6 +15750,8 @@ body[data-surface] #exchangeArrival{display:none}
 .stoneScene{display:flow-root}
 #studioStoryInner .stoneScene p{font:18px/1.52 var(--serif);margin:.75em 0}
 html body.studio-edition #studioStoryModal .stoneScene button:is(.engraving.plate,.ssPlate.portrait){float:right;width:37%!important;margin:9px 0 12px 20px!important}
+html body.studio-edition button[data-recover]{display:block;width:100%;white-space:normal;padding:11px!important;border:1px solid #af8853;border-radius:5px;font-weight:bold;background:#19504a!important;color:#fff2d1!important;margin:7px 0}
+.stoneGaps{background:#a5814514;border:1px solid #95662b70;padding:12px;margin:12px 0}
 #studioStoryInner .stoneVoice summary{flex-wrap:wrap;gap:10px}
 .stoneVoice summary span:last-child{flex:1 1 165px}
 .stoneTip{border-block:1px solid #98763765;margin:14px 0;padding:10px 2px}
