@@ -179,14 +179,16 @@ def test_diamond_case():
         js("""() => {
             state.leagueTutorialCount=6
             state.studio.settings.prompts=false
-            document.querySelector('[data-switch-case]').click()
-            el('chronicleGuide').querySelector('button').click()
-            el('studioStoryInner').querySelector('[data-chapter-choice]').click()
-            el('studioStoryInner').querySelector('[data-map]').click()
+            state.location='Sarnvik'
             renderCaseJournal()
-            document.querySelector('[data-switch-case]').click()
+            document.querySelector('#caseJournal [data-volume="snowline"]').click()
+            document.querySelector('[data-book-choice]').click()
+            document.querySelector('#studioStoryInner [data-back]').click()
+            renderCaseJournal()
+            document.querySelector('#caseJournal [data-volume="diamonds"]').click()
+            document.querySelector('#studioStoryInner [data-back]').click()
         }""")
-        assert js("state.studio.chapters[0].choice") == 0
+        assert js("state.studio.books.snowline.entries[0].choice") == 0
         assert js("state.studio.diamonds.entries.length") == 20
         assert js("inkCases().end.includes('Vek')")
         # A closed ten-chapter case has a playable gap before each old milestone.
