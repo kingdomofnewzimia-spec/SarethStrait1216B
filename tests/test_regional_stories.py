@@ -30,6 +30,13 @@ def test_regional_stories():
         page.select_option('#appStart', 'Sarnvik')
         page.click('#appSubmit')
         page.click('#studioStoryInner [data-volume="snowline"]')
+        page.click('#studioStoryInner [data-witness] summary')
+        page.wait_for_function("state.studio.books.snowline.heard?.[0]")
+        page.click('#studioStoryInner .stoneTip summary')
+        page.click('#studioStoryInner [data-study]')
+        assert js("activeTab==='journal'&&state.studio.books.snowline.entries.length===0")
+        js("document.querySelector('#caseJournal [data-read-volume]').click()")
+        assert js("document.querySelector('#studioStoryInner [data-witness]').open")
         js("document.querySelector('[data-book-choice]').click()")
         js("document.querySelector('#studioStoryInner [data-back]').click()")
         js("setTab('journal');renderCaseJournal();save();flushLedger()")
@@ -55,7 +62,7 @@ def test_regional_stories():
             window.presentArrivalChapter()
           }
           if(state.location!==start)arrive(start)
-          const titles=new Set()
+          const titles=new Set(), interviews=new Set()
           let finalState
           for(let i=beginning;i<20;i++){
             if(i>beginning){
@@ -71,6 +78,19 @@ def test_regional_stories():
             if([0,6,12,19].includes(i)){
               ok($('#studioStoryInner [data-scene-art]').dataset.sceneArt===id+'-'+[0,6,12,19].indexOf(i),'sheet')
             }
+            const witness=$('#studioStoryInner [data-witness]')
+            ok(witness&&witness.querySelector('summary').innerText.includes('?'),'question '+i)
+            witness.open=true
+            interviews.add(witness.querySelector('p').textContent)
+            ok(witness.querySelector('p').innerText.length>50,'testimony '+i)
+            ok($('#studioStoryInner .stoneScene').querySelectorAll('p').length>=4,'scene '+i)
+            const field=$('#studioStoryInner .stoneTip:not([data-recap])')
+            ok(field?.querySelector('p')?.textContent.length>60,'field notes '+i)
+            if(i){
+              const recap=$('#studioStoryInner [data-recap]')
+              ok(recap?.textContent.includes(f.entries.at(-1).label),'recap '+i)
+            }
+            ok(!/undefined|NaN|\[\d+\?/.test($('#studioStoryInner').textContent),'branch '+i)
             titles.add($('#studioStoryInner h2').textContent)
             if(i===19&&ending===2){
               finalState=JSON.stringify(state)
@@ -88,10 +108,13 @@ def test_regional_stories():
             btn.click()
             ok(f.entries.length===i+1&&cash===state.cash,'settlement '+i)
           }
+          ok(interviews.size===20-beginning,'unique interviews')
           ok(titles.size===20-beginning&&f.ending&&f.entries.length===20,'completion')
           click('#studioStoryInner [data-back]')
           setTab('journal');renderCaseJournal()
           ok(document.querySelectorAll('#caseJournal [data-chapter]').length===20,'file')
+          ok(document.querySelectorAll('#caseJournal [data-interview]').length===20,'archive interviews')
+          ok(inkCases().list.every(([,text])=>text.includes('data-interview')&&!/undefined|NaN|\[\d+\?/.test(text)),'archived testimony')
           ok(inkCases().list.length===20&&!storyPin,'evidence')
           const cash=state.cash
           click('#caseJournal [data-read-volume]')
