@@ -49,7 +49,7 @@ def test_regional_stories():
         js("setTab('journal');renderCaseJournal()")
         assert js('state.studio.books.snowline.entries.length') == 1
         assert js('state.studio.books.snowline.examined[0]&&state.studio.books.snowline.solved.length===0')
-        assert js("document.querySelectorAll('#caseJournal [data-volume]').length") == 6
+        assert js("document.querySelectorAll('#caseJournal [data-volume]').length") == 7
         play = r"""
         ({id,start,ending})=>{
           const $=s=>document.querySelector(s)
