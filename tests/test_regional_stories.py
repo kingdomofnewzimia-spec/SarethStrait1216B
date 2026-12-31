@@ -67,6 +67,7 @@ def test_regional_stories():
             window.presentArrivalChapter()
           }
           if(state.location!==start)arrive(start)
+          const briefs=new Set()
           const titles=new Set(), interviews=new Set()
           let finalState, locked=0, investigations=beginning
           for(let i=beginning;i<20;i++){
@@ -83,6 +84,11 @@ def test_regional_stories():
             if([0,6,12,19].includes(i)){
               ok($('#studioStoryInner [data-scene-art]').dataset.sceneArt===id+'-'+[0,6,12,19].indexOf(i),'sheet')
             }
+            const brief=$('#studioStoryInner [data-brief]')
+            ok(brief?.querySelector('strong')?.textContent.length>15,'visible objective '+i)
+            ok(!briefs.has(brief.textContent),'stale recap '+i)
+            briefs.add(brief.textContent)
+            if(i===19)ok(document.querySelectorAll('#studioStoryInner [data-stakes]').length===3,'ending stakes')
             const witness=$('#studioStoryInner [data-witness]')
             ok(witness&&witness.querySelector('summary').innerText.includes('?'),'question '+i)
             witness.open=true

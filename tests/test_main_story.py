@@ -67,6 +67,7 @@ def test_main_story():
             window.presentArrivalChapter()
           }
           if(state.location!==start)arrive(start)
+          const briefs=new Set()
           const titles=new Set(), interviews=new Set()
           let finalState, locked=0, investigations=beginning
           for(let i=beginning;i<40;i++){
@@ -82,6 +83,11 @@ def test_main_story():
             ok(!/undefined|NaN|\[\d+\?/.test($('#studioStoryInner').innerText),'unresolved '+i)
             ok($('#studioStoryInner .studio-kicker').textContent.includes('Act '+(1+Math.floor(i/8))+' ·'),'act '+i)
             if(i===37)ok($('#studioStoryInner [data-scene-art]').dataset.sceneArt==='undertow-10','return trip')
+            const brief=$('#studioStoryInner [data-brief]')
+            ok(brief?.querySelector('strong')?.textContent.length>15,'visible objective '+i)
+            ok(!briefs.has(brief.textContent),'stale recap '+i)
+            briefs.add(brief.textContent)
+            if(i===39)ok(document.querySelectorAll('#studioStoryInner [data-stakes]').length===3,'ending stakes')
             const witness=$('#studioStoryInner [data-witness]')
             ok(witness&&witness.querySelector('summary').innerText.includes('?'),'question '+i)
             witness.open=true
