@@ -32,6 +32,9 @@ def test_main_story():
         assert page.locator('#studioStoryInner [data-volume="snowline"]').count() == 1
         page.click('#studioStoryInner [data-volume="tide"]')
         assert '1 / 40 · Sarnvik' in page.locator('#studioStoryInner .studio-kicker').text_content()
+        assert page.locator('#studioStoryInner h2').inner_text() == 'Her Good Boots'
+        assert 'At nine that morning' in page.locator('#studioStoryInner .stoneScene').inner_text()
+        assert page.locator('#studioStoryInner [data-book-choice]').count() == 4
         page.click('#studioStoryInner [data-answer="0"]')
         js("""() => {
             const box=document.querySelector('#studioStoryInner [data-clue]')
@@ -50,6 +53,7 @@ def test_main_story():
         js("setTab('journal');renderCaseJournal()")
         assert js("state.studio.pursuit==='snowline'&&state.studio.books.tide.entries[0].where==='Sarnvik'")
         assert js("state.studio.books.tide.examined[0]&&state.studio.books.tide.solved.length===0")
+        assert js("state.studio.books.tide.entries[0].door==='neighbors'")
         play = r"""
         ({id,start,ending})=>{
           const $=s=>document.querySelector(s)
@@ -83,6 +87,8 @@ def test_main_story():
             ok(!/undefined|NaN|\[\d+\?/.test($('#studioStoryInner').innerText),'unresolved '+i)
             ok($('#studioStoryInner .studio-kicker').textContent.includes('Act '+(1+Math.floor(i/8))+' ·'),'act '+i)
             if(i===37)ok($('#studioStoryInner [data-scene-art]').dataset.sceneArt==='undertow-10','return trip')
+            if(i===1)ok($('#studioStoryInner .stoneScene').textContent.includes('shouting match'),'saved reply')
+            if(i===39)ok($('#studioStoryInner .stoneScene').textContent.includes('neighbors have come'),'testimony')
             const brief=$('#studioStoryInner [data-brief]')
             ok(brief?.querySelector('strong')?.textContent.length>15,'visible objective '+i)
             ok(!briefs.has(brief.textContent),'stale recap '+i)
@@ -150,6 +156,21 @@ def test_main_story():
           ok(document.querySelectorAll('#caseJournal [data-finding]').length===27,'archive findings')
           ok(inkCases().list.every(([,text])=>text.includes('data-interview')&&!/undefined|NaN|\[\d+\?/.test(text)),'archived testimony')
           ok(inkCases().list.length===40&&!storyPin,'evidence')
+          // Earlier saves have an opening choice but no encounter with Corin.
+          const originalDoor=f.entries[0].door
+          for(const [door,beach,hearing] of [
+            ['sugar','smell the sugar','grains of sugar'],
+            ['neighbors','shouting match','neighbors have come'],
+            ['courtyard','drawers caught','laundry yard'],
+            ['receipt','memorized the number','clerk fetch the file'],
+            [null,'spot where he found Boots','letter you brought out']
+          ]){
+            if(door)f.entries[0].door=door
+            else delete f.entries[0].door
+            const records=inkCases().list
+            ok(records[1][1].includes(beach)&&records[39][1].includes(hearing),'archived reply '+door)
+          }
+          f.entries[0].door=originalDoor
           const cash=state.cash
           click('#caseJournal [data-read-volume]')
           click('#studioStoryInner [data-back]')
