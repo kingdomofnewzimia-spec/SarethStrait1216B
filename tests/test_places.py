@@ -1,4 +1,4 @@
-"""Exercise map visits, changing local conditions, trading and saved discoveries."""
+"""Exercise travel discoveries, changing local conditions, trading and saved discoveries."""
 
 import shutil
 from contextlib import ExitStack
@@ -31,34 +31,62 @@ def test_places():
         page.click('#appSubmit')
         page.click('[data-file-letter]')
         js("showPortLedger(false);draw(0,true)")
-        page.click('.chartTools [aria-label="Find a city"]')
-        page.locator('.cityFinder input').fill('Veyrath')
-        page.click('.cityFinder section button')
-        assert page.locator('.placeDispatch').inner_text()
-        page.click('.localVisit')
-        assert page.locator('#straitPlaces [data-visit]').count() == 2
-        page.click('#straitPlaces [data-dismiss]')
-        page.click('#placesKey')
+        assert not page.locator('#placesKey,.localVisit,.placeDispatch,.sailUI [data-site]').count()
+        js("setTab('journal')")
+        assert not page.locator('#placeNotes [data-return]').count()
+        assert js("el('servicePlaces').hidden")
+        # Old saves include both finished visits and sales without a story choice.
+        js("""()=>{
+          state.placeBook={Sarnvik:{choice:1,reward:'Fee',sight:'Old field note'}}
+          state.placeSales={Eshevar:deliveryDate()}
+          StraitPlaces.update()
+        }""")
+        assert page.locator('#placeNotes [data-return]').count() == 2
+        js("""()=>{
+          delete state.placeBook
+          delete state.placeSales
+          StraitPlaces.update()
+          state.studio.settings.prompts=false
+          state.cash=5000
+          Object.assign(state.tickets,{railroad:40,ferry:40,skybridge:40})
+          const dest='Merethra'
+          planOrder({dest},bestRouteTo(dest).mode)
+        }""")
+        assert js("!Object.keys(state.placeFinds||{}).length")
+        # Speed up a real journey, including a pause and an accelerated arrival.
+        js("""()=>{
+          travel()
+          const tr=state.travel
+          tr.opportunity=state.pendingTravelIncident=null
+          tr.animMs=90000
+          tr.hrs=2 // isolate travel from fatigue and supply exhaustion
+          advancePassageClock(.1)
+          if(!state.placeFinds.Veyrath||state.placeFinds.Merethra)throw Error('early sighting')
+          if(!StraitPlaces.message(tr).includes('Quay of the Three Seals'))throw Error('notice')
+          tr.camped=true
+          advancePassageClock(1)
+          if(state.placeFinds.Merethra)throw Error('discovered while camped')
+          tr.camped=false
+          tr.start-=91000
+          window.showCivicUnitPanel=()=>{} // keep random civic meetings off the arrival card
+          completeArrival()
+        }""")
+        page.click('#exchangeArrival .exVisit', timeout=20000)
+        assert js("activeTab==='services'&&el('servicePlaces').open")
         box = page.locator('#straitPlaces')
-        assert box.locator('[data-site]').count() == 24
-        box.locator('[data-filter=fair]').click()
-        assert box.locator('[data-site]').count() == 4
-        box.locator('[data-filter=all]').click()
-        box.locator('input').fill('Moth Lock')
-        assert box.locator('[data-site]').count() == 1
-        box.locator('[data-site=Selkavun]').click()
-        assert box.locator('[data-visit]').count() == 0
-        box.locator('[data-plan]').click()
-        assert js("activeTab==='route'&&el('destSelect').value==='Selkavun'")
-        js("setTab('services')")
-        page.click('#servicePlaces')
-        assert box.locator('h3').inner_text() == 'Quay of the Three Seals'
+        assert box.locator('h3').inner_text() == 'Shrine of the First Oar'
+        assert box.locator('[data-visit]').count() == 2
         page.set_viewport_size({'width':390,'height':852})
         assert box.evaluate("b=>b.scrollWidth===b.clientWidth")
         box.locator('.ssPlate').click()
         page.wait_for_selector('#ssViewer[open]')
         page.keyboard.press('Escape')
         page.set_viewport_size({'width':1280,'height':820})
+        js("setTab('journal');el('placeNotes').open=true")
+        assert page.locator('#placeNotes [data-return]').count() == 2
+        page.click('#placeNotes [data-return=Veyrath]')
+        assert js("activeTab==='route'&&el('destSelect').value==='Veyrath'")
+        js("setTab('services')")
         # Use the same town routes as the chart. Skip elapsed time between stops.
         js("""async ()=>{
           const view=el('straitPlaces'),pick=s=>view.querySelector(s)
@@ -68,30 +96,47 @@ def test_places():
           const ferry=count('ferry'),rail=count('railroad')
           const names=new Set(), images=new Set()
           const original=state.location
+          // A trip can pass through a town without stopping there.
+          const cross={from:'Velistra',to:'Merethra',
+            legs:[{km:100,mode:'highway',points:[[370,93],[420,93]]}]}
+          StraitPlaces.pass(cross,.15)
+          ok(!state.placeFinds.Sarnvik,'too distant')
+          StraitPlaces.pass(cross,.9)
+          ok(state.placeFinds.Sarnvik,'missed intermediate town')
+          for(const p of sites){
+            if(p.town===original)continue
+            const plan=bestRouteTo(p.town)
+            ok(plan,'unreachable '+p.town)
+            StraitPlaces.pass({...plan.route,from:original,to:p.town},1)
+          }
+          ok(Object.keys(state.placeFinds).length===24,'all sites discoverable')
           const old=state.studio.books
+          state.location='Mirket'
           state.studio.books={...old,tide:{ending:'test',entries:[{choice:2}]}}
-          StraitPlaces.open('Mirket')
+          StraitPlaces.update()
           ok(view.textContent.includes('One key hangs'),'ending remembered')
           state.studio.books=old
-          StraitPlaces.open('Mirket')
+          StraitPlaces.update()
           ok(!view.textContent.includes('One key hangs'),'no spoilers')
           const realSky=skyReport,originalHour=state.hour
           const ordinary=sites.find(p=>p.i%6!==deliveryDate()%6)
           try{
             skyReport=()=>({name:'Fair',severity:'Green'})
+            state.location=ordinary.town
+            const report=()=>{StraitPlaces.update();return pick('.placeLife').textContent}
             state.hour=12
-            const noon=StraitPlaces.report(ordinary)
+            const noon=report()
             state.hour=23
-            const night=StraitPlaces.report(ordinary)
+            const night=report()
             skyReport=()=>({name:'Heavy rain',severity:'Red'})
-            const storm=StraitPlaces.report(ordinary)
+            state.hour=22
+            const storm=report()
             ok(new Set([noon,night,storm]).size===3,'weather and watch')
           }finally{skyReport=realSky;state.hour=originalHour}
           for(const p of sites){
-            ok(p.town===original||bestRouteTo(p.town),'unreachable '+p.town)
             ok(good(p.good),'unknown good')
             state.location=p.town
-            StraitPlaces.open(p.town)
+            StraitPlaces.update()
             const b=pick('[data-visit="'+(names.size%2)+'"]')
             ok(b,'missing encounter '+p.town)
             names.add(pick('h3').textContent)
@@ -111,34 +156,34 @@ def test_places():
           ok(count('ferry')===ferry+2&&count('railroad')===rail+2,'tickets')
           const first=sites.find(p=>p.i%6===deliveryDate()%6)
           state.location=first.town
-          StraitPlaces.open(first.town)
+          StraitPlaces.update()
           const id=first.good,oldCash=state.cash
           const bid=sellPriceFor(city(),good(id))
           state.cargo[id]=2
-          StraitPlaces.open(first.town)
+          StraitPlaces.update()
           const sale=pick('[data-sell]')
           ok(sale,'fair today')
           sale.click()
           ok(state.cargo[id]===1&&state.cash===oldCash+bid+12,'wrong price')
-          StraitPlaces.open(first.town)
+          StraitPlaces.update()
           ok(!pick('[data-sell]'),'duplicate fair bonus')
           state.day+=6
-          StraitPlaces.open(first.town)
+          StraitPlaces.update()
           ok(pick('[data-sell]'),'next rotation')
           const args=[]
           StraitPlaces.atlas((...a)=>args.push(a))
           ok(args.length===25&&args.slice(1).every(row=>row.at(-1)().includes('ssPlate')),'atlas')
           state.location=original
-          StraitPlaces.close()
+          StraitPlaces.update()
           save();flushLedger()
         }""")
         page.reload()
         page.click('#continueBtn')
         assert js("Object.keys(state.placeBook).length===24&&Object.keys(state.placeSales).length===1")
         js("showPortLedger(false);draw(0,true)")
-        page.click('#placesKey')
-        box.locator('[data-filter=new]').click()
-        assert box.locator('[data-site]').count() == 0
+        js("setTab('journal');el('placeNotes').open=true")
+        assert page.locator('#placeNotes [data-return]').count() == 24
+        assert '24 found · 24 visited' in page.locator('#placeNotes summary').inner_text()
         assert not errors, errors
 
 

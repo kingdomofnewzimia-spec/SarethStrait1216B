@@ -4216,6 +4216,7 @@ if(!tr||state.conditionHold||!Number.isFinite(tr.clockProgress)||t<=tr.clockProg
 const elapsed=tr.hrs*(t-tr.clockProgress);window.Council?.pass(tr,tr.clockProgress,t);
   tr.clockProgress=t;
   advanceGameHours(elapsed);
+  window.StraitPlaces?.pass(tr,t);
 if(performance.now()-lastPassageSave>=5000){lastPassageSave=performance.now();save();}
 }
 function currentPlayerPoint(){if(state.travel?.camped){if(!window.Waycamp?.isOpen())window.Waycamp?.reopen();return travelPointAtProgress(state.travel.clockProgress,true);}if(window.Academy?.paused(state.travel))return travelPointAtProgress(Academy.paused(state.travel).progress,true);
@@ -5750,7 +5751,6 @@ const {left,top,scale}=center.view;
    const exclusions=paintTrafficNames(beneath||drawCities(center,g,true),projectedPlayer);
    if(ReliefMap.active())nameLandscapes(center,g,exclusions)
    markDelivery(center,g);
-   window.StraitPlaces?.pins(center.view);
   }
   updateTravelHud(pp,projectedPlayer);
   ctx.restore();
@@ -5799,6 +5799,7 @@ const crew=el('mapCrew'),ch=state.character,stamp=JSON.stringify([ch.avatarIndex
 if(crew.dataset.stamp!==stamp){crew.dataset.stamp=stamp;renderAvatarHUD();crew.replaceChildren(...Array.from(el('avatarHud').querySelectorAll('img'),img=>img.cloneNode(false)));const label=document.createElement('span');label.textContent=[ch.fullName,ch.mountName,ch.companionName].filter(Boolean).join(' · ');crew.append(label);}
   window.Waycamp?.mount(crew);
   window.PlayerView?.update();
+  window.StraitPlaces?.update();
 }
 save();}
 
@@ -6926,7 +6927,7 @@ const ahead=displayedElevationMetersAtPoint(travelPointAtProgress(Math.min(1,t+.
   show('travelStatusAlt',riverDirection?'Uravel River':isDeltaCrossing(tr)?'Delta channel':tr.mode==='ferry'?Offshore.position(tr,t):'Terrain '+elev.toLocaleString()+' m');
   show('travelStatusTrend',riverDirection||(isDeltaCrossing(tr)?(tr.to===meruvetFerry.from?'Upstream':'Downstream'):tr.mode==='ferry'?(outlawRecord().enabled?(Offshore.exposed(tr,t)?Offshore.chance+'% report risk':'100% report risk'):'Steady over water'):altitudeTrendLabel(ahead-elev)));
   show('travelStatusPace',tr.camped?'In camp':'Arrival in '+formatRealMs(tr.animMs*(1-t)));
-  show('passageLine',tr.crossingEchoes?.[Math.min(2,Math.floor(t*3))]||passageLine(tr,t));
+  show('passageLine',window.StraitPlaces?.message(tr)||tr.crossingEchoes?.[Math.min(2,Math.floor(t*3))]||passageLine(tr,t));
 }
 function activeStops(){
 return [...new Set(state.contracts.filter(c=>c.accepted&&!c.done&&c.dest!==state.location).map(c=>c.dest))];
@@ -7133,7 +7134,7 @@ if(pilotBriefing)addLog('The pilot checks the shoal marks before departure. Allo
 const animMs=visualAnimationMs(hrs); addLog(`Set out by ${own?'private ship':modeLabel(mode)} toward ${d}; ${Math.round(km)} km at ${speed} km/h, expenses ${formatMoney(cost)}. ${route.path.length>2?'Route: '+route.path.join(' → '):''}`,'travel'); if(!own&&quote.saved)addLog(Keepsakes.current().title+' · '+formatMoney(quote.saved)+' saved on passage to '+d+'.','good');
 const tr={guardAir:activeStops().length>0,deep:route.deep,campAhead:!!state.waycamp?.halfway,pilotBriefing,clockProgress:0,from:state.location,to:d,mode:route.legs[0].mode,legs:route.legs,km,path:route.path,pathKm:km,hrs,speed,start:performance.now(),animMs}; tr.opportunity=land?LandWatch.begin(tr,briefed):own?Shipyard.begin(tr,briefed.kind,briefed.posting):passageOpportunity(tr); state.pendingTravelIncident=createTravelIncident({...tr,mode:route.legs.at(-1).mode});window.Strait?.depart(tr,cost,tickets);window.Academy?.stamp('sailed'); if(state.pendingTravelIncident?.orathArt)addLog('An Orathi household waits at the end of this journey.','travel'); else if(state.pendingTravelIncident)addLog(`<b>Risk registered:</b> the route office marks a ${(state.pendingTravelIncident.chance*100).toFixed(0)}% major-incident chance for ${state.location} → ${d}. A response may be required before arrival.`,'travel'); portEffects.stopAmbience();state.travel=tr;portEffects.play(({highway:'road',camel:'road',railroad:'rail',ferry:'ferry'})[tr.mode]); packLetters(tr); for(const [key,cost] of Object.entries(journeyCosts(hrs)))state[key]+=cost; refresh();flushLedger();}
 function arrive(){if(state.travel?.camped)return;if(checkMerchantCondition()||!state.travel)return; if(state.pendingTravelIncident&&!state.pendingTravelIncident.resolved){showTravelIncidentModal();return;} completeArrival();}
-function completeArrival(){if(state.travel?.camped)return;if(!state.travel)return;advancePassageClock(1);if(el('openPortDesk'))el('openPortDesk').disabled=false; const tr=state.travel; journeyBook();(state.knownPassages||={})[passageKey(tr)]=true;state.location=tr.to;if(window.straitView)window.straitView.arrived=true;if(tr.ship&&state.vessel)state.vessel.port=tr.to; state.travel=null;House.arrived();advanceHouseCrews(raceTime());portEffects.play('arrival');
+function completeArrival(){if(state.travel?.camped)return;if(!state.travel)return;advancePassageClock(1);if(el('openPortDesk'))el('openPortDesk').disabled=false; const tr=state.travel; window.StraitPlaces?.pass(tr,1); journeyBook();(state.knownPassages||={})[passageKey(tr)]=true;state.location=tr.to;if(window.straitView)window.straitView.arrived=true;if(tr.ship&&state.vessel)state.vessel.port=tr.to; state.travel=null;House.arrived();advanceHouseCrews(raceTime());portEffects.play('arrival');
 const arrivalMode=tr.legs?.at(-1)?.mode||tr.mode;
 if(arrivalMode==='ferry')portEffects.play('landing',1.5);
 else if(cityByName.get(tr.to)?.region==='gloom')portEffects.play('everamber',1.5);
@@ -12346,7 +12347,7 @@ for(const [key,rows] of Object.entries(WILDLIFE))for(const [title,body] of rows)
 add('Beliefs and calendar','Orath','A city under seven awnings','The Seven Households are a league of Orathi reed growers, dyers, herders and ferrymen. They carry their city from the orchard of Ormathen to Eshkerys, then Lethavara and Neravos. Each new ground opens a market. A fair lasts five days before packing begins. Open Orath in the ledger to check the itinerary or visit a local factor.')
 add('Beliefs and calendar','The Red Vigil','Four rites of the vesper reed','The mirror keepers serve the sacred leaf to willing initiates. Moth sight and Mirror kin ease travel without blood. Red wardens must feed every five days and Keepers of dusk every three. Carry donor flasks or visit a willing donor in town. In camp, initiates can hunt animals without drawing notice. Hunting a traveler raises Wanted and alerts pirate hunters. A wash removes one rank at a time. No rite is needed to work for the court.')
 add('Merchant houses','Seventh household','Reed growers of the forest waterways','Sela weighs the harvest. Tovan leads the baggage train. Somewhere among their rolls is a lost name. Take a commission from Sela through Orath in the ledger.')
-add('Trade and travel','Exploring the map','Select Places on the map or in City services. Browse the directory, choose a stop and plan a route to its town. At the destination, open Places and choose how to help. The Lore Atlas keeps a record. Market day changes at midnight and offers one bonus sale at each participating stop.')
+add('Trade and travel','Exploring the map','Travel near a local landmark to discover it. Follow Travel discoveries in the Journal to return to its town, then visit through City services. The Lore Atlas keeps your account. On market day the local buyer pays a bonus on one lot.')
 add('Trade and travel','Camping on a journey','The crew carries food, water and dressings apart from the cargo hold. Open Route to fill your pack or choose a halfway stop. You can make camp at any time between encounters. A train, ship or skybridge passage offers a berth instead of a tent.','The clock waits while you decide. Rest takes time and increases hunger and thirst. Late deliveries pay less, perishables age and the Red Vigil continues. Choose Continue travelling to resume the same passage.','The outfitters charge less for supplies in town. Upgrades travel with your house, including on journeys by rail, sea and air.');
 add('Trade and travel','Hunting and gathering','Camp on the road or a camel trail and open Hunt. At sea and on the delta, open Fish. Scout first to spot wildlife and improve the odds nearby. Catches are more likely at dawn and dusk. Darkness and rough weather make them harder.','A catch fills up to two empty meal slots. Gather local plants for a meal or a dressing. Each activity becomes available again after 40 km of travel or on a new journey. Even a failed hunt costs time and effort.','Open Field notes in your camp or at the outfitter to read about your finds. Look for different plants, game and wildlife as the terrain changes.');
 add('Trade and travel','Bloodhunt','After the first cup of the Red Vigil, make camp on a road, a camel trail or a ship. Choose a Bloodhunt under Rest, Hunt or Fish.','Hunt an animal for a chance to feed without changing Wanted. Scouting and darkness improve your odds. Hunting a traveler guarantees feeding, but the watch adds one level of Wanted (up to five), alerts pirate hunters and takes any bond you posted.','Either choice costs two hours, even if the animal escapes. Travel another 40 km or start a new journey to hunt again. Feeding eases thirst and renews the gifts of Red wardens and Keepers of dusk. They can also drink a sealed flask without raising Wanted, even on a train or airship.');
@@ -13978,6 +13979,7 @@ function arrival(p,manual=false){
  const guard=new MutationObserver(()=>{if(a.isConnected&&document.body.dataset.surface)a.remove();if(!a.isConnected)guard.disconnect()})
  guard.observe(document.body,{attributes:true,attributeFilter:['data-surface'],childList:true})
  const [r,v,exit]=a.querySelectorAll('button')
+ window.StraitPlaces?.arrival(a)
  r.onclick=()=>{a.remove();go('Accounts')};v.onclick=()=>{a.remove();go('Ports')};exit.onclick=()=>a.remove()
  let timer
  const dismiss=()=>{clearTimeout(timer);timer=setTimeout(()=>{if(!a.matches(':hover,:focus-within'))a.remove()},8200)}
@@ -15819,7 +15821,7 @@ function world(){
  const camera=window.straitView={
   eye:null,frame(v){view=v;boxes=[]},
   hit(c,l,t,w,h){boxes.push({c,l,t,w,h})},
-  reset(){window.StraitPlaces?.close();camera.eye=null;look=null;finder.hidden=pop.hidden=true;hover=null;track.classList.remove('away');map.classList.remove('panning')},
+  reset(){camera.eye=null;look=null;finder.hidden=pop.hidden=true;hover=null;track.classList.remove('away');map.classList.remove('panning')},
   follow(){
    if(lastLocation!==state.location||lastTrip!==state.travel){camera.reset();lastLocation=state.location;lastTrip=state.travel}
   },
@@ -15851,15 +15853,7 @@ function world(){
   btn.type='button';btn.title=name;btn.setAttribute('aria-label',name);btn.onclick=fn;tools.append(btn);return btn
  }
  const track=control('rose','Center on merchant',()=>{camera.reset();repaint()})
- const search=control('search','Find a city',()=>{StraitPlaces.close();finder.hidden=!finder.hidden;pop.hidden=true;look=null;if(!finder.hidden){field.value='';results();field.focus()}repaint()})
- const points=control('map','Places of interest',()=>{look=null;finder.hidden=pop.hidden=true;StraitPlaces.toggle()})
- points.id='placesKey'
- points.innerHTML='<svg width="23" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M3 21h18M5 18h14M6 16V9m6 7V9m6 7V9M2 7l10-5 10 5H2Z"/></svg>Places'
- StraitPlaces.mount(ui,points,c=>{
-   if(!view)return
-   const narrow=innerWidth<=650&&innerHeight>560
-   pointAt(c.x-(narrow?0:Math.min(map.width*.22,175*dpr))/view.scale,ReliefMap.project(c.x,c.y,view)+(narrow?map.height*.33/view.scale:0))
- },repaint)
+ const search=control('search','Find a city',()=>{finder.hidden=!finder.hidden;pop.hidden=true;look=null;if(!finder.hidden){field.value='';results();field.focus()}repaint()})
  const plus=control('plus','Zoom in',()=>zoom(1)),minus=control('minus','Zoom out',()=>zoom(-1))
  const tilt=control('plus','Change terrain view',ReliefMap.cycle)
  tilt.id='terrainSwitch';ReliefMap.sync()
@@ -15881,7 +15875,7 @@ function world(){
  }
  function focus(c){
   if(!view)return
-  StraitPlaces.close();look=c;hover=null;finder.hidden=true;pop.hidden=false
+  look=c;hover=null;finder.hidden=true;pop.hidden=false
   const home=c.name===state.location,travel=!!state.travel
   let mode='direct'
   if(activeTab==='route'&&$('destSelect').value===c.name)mode=$('travelMode').value
@@ -15900,14 +15894,6 @@ function world(){
   if(home&&!travel){if(ferryDepartures().length)action('Ferries',()=>openFerries());action('Local market',()=>setTab('market',0));action('City services',()=>setTab('services',0))}
   else if(flight){action('Plan route',()=>{planOrder({dest:c.name},mode);ledger.scrollTop=0});if(ferryDepartures().length&&playerPlan(state.location,c.name,'ferry'))action('By ferry',()=>openFerries(c.name));action('View on atlas',()=>{selectChartCity(c.name);setTab('minimap',0)})}
   else action('View on atlas',()=>{selectChartCity(c.name);setTab('minimap',0)})
-  const outing=StraitPlaces.at(c.name)
-  if(outing){
-   const dispatch=tag('p','placeDispatch')
-   dispatch.textContent=StraitPlaces.report(outing)
-   q('footer',pop).before(dispatch)
-   action('Places · '+outing.name,()=>StraitPlaces.open(c.name))
-   q('footer',pop).lastChild.className='localVisit'
-  }
   const r=map.getBoundingClientRect()
   pointAt(c.x,ReliefMap.project(c.x,c.y,view)+Math.min(r.height*.24,pop.offsetHeight*.52)*map.height/r.height/view.scale)
   repaint()
@@ -15965,7 +15951,6 @@ function world(){
   if(e.target!==map)return
   if(moved){e.stopImmediatePropagation();moved=false;return}
   const p=loc(e),label=hit(p,true)
-  if(StraitPlaces.pick(p.x,p.y)){e.stopImmediatePropagation();return}
 
   const c=label||hit(p)
   if(!label){
@@ -18483,7 +18468,7 @@ function hud(){
  const clock=dateText()
  const vehicle=tr.ship||({ferry:uravelPassage(tr,progress)?'River ferry':delta?'Delta ferry':'Steam packet',skybridge:tr.guardAir?'Guard airship':'Passenger airship',railroad:'Steam express',camel:'Camel train',highway:'Overland caravan'})[mode]||modeLabel(tr.mode)
  write('voyageRoute',tr.from+'  →  '+tr.to)
- write('voyageKind',tr.deep?vehicle+' · '+Offshore.get(tr.deep).name:vehicle)
+ write('voyageKind',window.StraitPlaces?.message(tr)||(tr.deep?vehicle+' · '+Offshore.get(tr.deep).name:vehicle))
  write('voyageSky',(weather?.name||'')+'  ·  '+tr.speed+' km/h')
  write('voyageClock',clock)
  const covered=tr.legs?.length?passagePart(tr,progress).covered:tr.km*progress
@@ -20833,11 +20818,7 @@ extras.firstElementChild.after(btn('Privateer contracts · Shipyard',()=>Shipyar
   const ferry=btn('Public ferries · Tickets & boarding',()=>openFerries())
   ferry.id='serviceFerries';ferry.hidden=true
   one($('tab-services'),'h2').after(ferry)
-  const visits=btn('Places of interest',()=>{
-   window.showPortLedger(false);window.straitView.reset()
-   StraitPlaces.open(state.location);draw(0,true)
-  })
-  visits.id='servicePlaces';ferry.after(visits)
+  StraitPlaces.mount(ferry)
  }
  function manifest(){
   const cargo=$('tab-cargo'),tools=one(cargo,':scope>.actions'),intro=one(cargo,':scope>p')
@@ -20922,37 +20903,19 @@ extras.firstElementChild.after(btn('Privateer contracts · Shipyard',()=>Shipyar
 
 </script>
 <style>
-/* The local directory lives inside the existing map surface. */
-.chartTools #placesKey{display:flex;flex-direction:column;justify-content:center;align-items:center;gap:2px;font:700 11px/1 var(--sans);height:48px;width:48px}
-.chartTools #placesKey[aria-expanded=true]{background:#f5d39d;color:#10303a}
-.sailUI .spotlight footer{flex-wrap:wrap}
-.sailUI .spotlight footer button{min-width:100px}
-.sailUI .spotlight .placeDispatch{grid-column:1/-1;font:italic 16px/1.32 var(--serif);color:#ffebca;margin:0}
-.sailUI .spotlight .localVisit{flex-basis:100%;background:#e7c289;color:#102d32}
-#straitPlaces{position:absolute;z-index:3;top:12px;left:12px;width:min(356px,calc(100% - 92px));max-height:calc(100% - 24px);display:flex;flex-direction:column;box-sizing:border-box;color:#133336;background:#f9efdb;border:1px solid #bc9655;border-radius:7px;box-shadow:0 8px 30px #04181f7a;overflow:hidden;font:15px/1.45 var(--sans);outline-offset:2px}
-#straitPlaces *{box-sizing:border-box}
-#straitPlaces header{display:flex;justify-content:space-between;align-items:center;background:#10373d;color:#f8e7c6;border-bottom:3px double #caab72;padding:12px 10px 10px 16px}
-#straitPlaces h3{color:inherit;margin:0;font:600 23px/1.1 var(--serif);letter-spacing:0}
-#straitPlaces small{font:600 12px/1.4 var(--sans);display:block;color:#685333;margin:3px 0 0}
-#straitPlaces header small{color:#eac897}
-#straitPlaces button{box-shadow:none;letter-spacing:0;min-height:34px;color:inherit;text-transform:none;background:transparent;border:0;border-radius:3px;padding:0}
-#straitPlaces button:focus-visible{outline:3px solid #cc8734;outline-offset:-3px}
-#straitPlaces [data-dismiss]{font:26px/1 var(--sans);width:40px;height:40px}
-#straitPlaces [data-dismiss]:hover,#straitPlaces [data-list]:hover{background:#31616a}
-#straitPlaces [data-list]{font:600 20px/1 var(--serif)}
-#straitPlaces .placeSearch{padding:10px 12px 7px;border-bottom:1px solid #c4aa7a}
-#straitPlaces input{width:100%;background:#fffbf0;border:1px solid #b79e71;padding:8px 9px;font:16px var(--sans);color:#19393c}
-#straitPlaces nav{display:flex;gap:3px;margin-top:7px}
-#straitPlaces nav button{font-size:13px;flex:auto}
-#straitPlaces nav [aria-pressed=true],#straitPlaces .placeAction{color:#fff5dc;background:#155452}
-#straitPlaces .placesList,#straitPlaces .placeDetail{overflow:auto;min-height:0;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:#977747 transparent}
-#straitPlaces [data-site]{display:grid;width:100%;grid-template-columns:54px 1fr 12px;align-items:center;gap:12px;padding:10px 13px;text-align:left;border-bottom:1px solid #d4bf98;border-radius:0;line-height:1.18}
-#straitPlaces [data-site]:hover{background:#efddb9}
-#straitPlaces [data-site] strong{font:700 17px/1.16 var(--serif)}
-#straitPlaces .placeThumb{position:relative}
-#straitPlaces .ssPicture{display:block;background-repeat:no-repeat;border-radius:3px}
-#straitPlaces .placeThumb b{position:absolute;bottom:-3px;right:-5px;background:#10373d;color:#ffeab8;padding:3px;border:1px solid #e5cc91;font:600 11px/1 var(--sans);border-radius:12px;min-width:19px;text-align:center}
-#straitPlaces .placeFoot{font:600 12px/1.4 var(--sans);text-align:center;padding:10px 4px;border-top:1px solid #cbb384;background:#f1e3c8}
+/* A local encounter in City services and only discovered stops in the Journal. */
+#ledger #servicePlaces[hidden]{display:none!important}
+#ledger :is(#servicePlaces,#placeNotes){margin:10px 0;background:#faf1da;border:1px solid #b9965b;border-radius:5px;overflow:hidden;color:#193633}
+#ledger :is(#servicePlaces,#placeNotes)>summary{cursor:pointer;background:#123d44;color:#ffe6b4;font:600 17px/1.4 var(--serif);padding:12px 14px}
+#placeNotes>div,#straitPlaces{padding:12px 14px}
+#placeNotes p{margin:0 0 9px}
+#ledger #placeNotes button{display:grid;gap:3px;width:100%;margin-top:6px;padding:9px 12px;background:#fff9ed;color:#124946;text-align:left;border:1px solid #b99a64;white-space:normal}
+#placeNotes button strong{font:700 17px/1.25 var(--serif)}
+#placeNotes button span{font:600 13px/1.4 var(--sans)}
+#ledger #straitPlaces h3{margin:4px 0;color:#193633;font:600 22px/1.1 var(--serif)}
+#ledger #straitPlaces .placeAction{color:#fff5dc;background:#155452;white-space:normal;border:0}
+#straitPlaces small{display:block;font:600 13px/1.4 var(--sans);color:#685333}
+#exchangeArrival button.exVisit{display:block;margin:0 auto 10px;width:94%;color:#143e43;background:#f2dbab;white-space:normal}
 #straitPlaces p{margin:9px 0;color:#2d3733;font:17px/1.4 var(--serif)}
 #straitPlaces .placeDetail{padding:13px 16px 17px}
 #straitPlaces .placeIntro{display:grid;grid-template-columns:34% 1fr;align-items:center;gap:12px}
@@ -20962,24 +20925,10 @@ extras.firstElementChild.after(btn('Privateer contracts · Shipyard',()=>Shipyar
 #straitPlaces .placeLife{font-style:italic;border-bottom:1px solid #d1bb93;padding-bottom:12px}
 #straitPlaces .placeAction{display:block;text-align:left;width:100%;margin-top:7px;padding:10px 12px;line-height:1.28;font-size:15px}
 #straitPlaces .placeAction:hover{background:#276963}
-#straitPlaces .placeAction small{color:#f0d7a5}
+#ledger #straitPlaces .placeAction small{color:inherit;opacity:.9}
 #straitPlaces .placeResult{background:#ecdfc2;border-left:3px solid #997636;padding:8px 12px}
 #straitPlaces .placeMarket{margin-top:13px;padding-top:10px;border-top:1px solid #d1bb93}
 #straitPlaces .placeMarket p{font:14px/1.4 var(--sans);margin:4px 0}
-@media(max-width:650px){
- #straitPlaces{left:7px;top:auto;bottom:7px;width:calc(100% - 14px);max-height:min(65%,500px)}
- #straitPlaces header{padding:6px 10px 6px 14px}
- #straitPlaces .placeDetail{padding:10px 14px 14px}
- #straitPlaces .placeIntro{grid-template-columns:84px 1fr}
- #straitPlaces .placeSearch{padding:6px 10px}
-}
-@media(max-height:560px){
- #straitPlaces{top:6px;bottom:auto;left:6px;max-height:calc(100% - 12px);width:min(345px,95%)}
- #straitPlaces .placeFoot{display:none}
- #straitPlaces header{padding:4px 10px}
- #straitPlaces .placeSearch{padding:4px 8px}
-}
-
 /* Framed scene plates retain their own proportions at every ledger width. */
 html body.studio-edition :is(#ledger,#studioDesk,#shipyard,#incidentModal,#jobDesk,#custodyDesk,#campBook,#studioStoryModal,#civicModal,#conditionModal,#registerBook,body) button.ssPlate.ssPlate{
  display:block!important;position:relative;box-sizing:border-box;width:100%!important;max-width:var(--plate-width, min(100%,76dvh))!important;height:auto!important;min-width:0!important;min-height:0!important;max-height:none!important;
@@ -21073,10 +21022,9 @@ window.StraitPlaces=(()=>{
  const nextFair=p=>fairIn(p)|| (state.placeSales?.[p.town]===deliveryDate()?6:0)
  const plate=p=>SarethArt.art(p.i<12?'upperRoads':'lowerRoads',p.i%12,p.town+' · '+p.name)
  const premium=12
- let shown=[],panel,trigger,chosen=null,pan,redraw,filter='all',term='',anchor='',owner,stamp='',hits=[]
+ let panel,chosen,owner,stamp
  const town=p=>cityByName.get(p.town)
  const local=p=>!state.travel&&state.location===p.town
- const near=p=>Math.hypot(city().x-town(p).x,city().y-town(p).y)
  // Only the completed ending can change a town. A second story or an
  // unplayed save must never learn what happens at the end of another.
  const echoes={
@@ -21100,39 +21048,88 @@ window.StraitPlaces=(()=>{
   const rough=['Orange','Red'].includes(weather.severity)
   return {line:p.life[rough?2:dark?1:0],sky:weather.name+' · '+(m<rise?'Before dawn':m<rise+90?'Morning watch':m<set-60?'Daylight':m<set?'Evening':'Night watch')}
  }
- function atlas(add){
-  const n=count()
-  add('Places of interest','A merchant’s guide to the Strait','On the map, choose Places to browse all 24 stops or select a town on the chart. Travel to its town and visit the place to record a page here. Every six pages earn a travel ticket.',n+' of 24 recorded. Four towns hold market day each day. Their buyers pay a premium on one lot from your cargo. The market moves at midnight.')
-  for(const p of places){
-   const e=visited(p)
-   if(e)add('Places of interest',p.name,p.town,p.story,p.options[e.choice][0],p.options[e.choice][1],e.sight,remembered(p),()=>plate(p))
+ // Keep discoveries separate from finished visits. An entry or a market sale
+ // from before the discovery system also proves the merchant has been here.
+ const known=p=>!!(p&&(visited(p)||state.placeFinds?.[p.town]||state.placeSales?.[p.town]!=null))
+ const found=()=>places.filter(known)
+ const localSite=()=>{
+  const p=byTown.get(state.location)
+  return !state.travel&&known(p)?p:null
+ }
+ const routes=new WeakMap()
+ // Compute sightings once per trip, on the same time scale as passagePart.
+ // Intersect each segment with a small area around town. The clock can skip
+ // many segments in one tick, especially when catching up after a reload.
+ function crossings(tr){
+  const legs=tr.legs?.length?tr.legs:[{mode:tr.mode,km:tr.km,
+   points:journeyPoints(tr.path?.length>1?tr.path:[tr.from,tr.to],tr.mode).map(p=>[p.x,p.y])}]
+  const duration=l=>l.km/speedFor(l.mode)
+  const total=legs.reduce((sum,l)=>sum+duration(l),0)
+  const times=new Map(),sights=places.filter(p=>!known(p))
+  let start=0
+  for(const leg of legs){
+   const time=duration(leg)/total
+   const line=legObjects(leg.points),length=legKm(line)
+   let covered=0
+   for(let j=1;j<line.length;j++){
+    const a=line[j-1],b=line[j],dx=b.x-a.x,dy=b.y-a.y,span=dx*dx+dy*dy
+    if(!span)continue
+    const km=dist(a,b)
+    for(const p of sights){
+     if(times.has(p))continue
+     const c=town(p),x=c.x-a.x,y=c.y-a.y
+     // Enter the seven-unit sight radius, even on a long, straight leg.
+     const nearest=(x*dx+y*dy)/span
+     const inside=49-(x-nearest*dx)**2-(y-nearest*dy)**2
+     if(inside<0)continue
+     const reach=Math.sqrt(inside/span)
+     if(nearest+reach<0||nearest-reach>1)continue
+     const entry=Math.max(0,nearest-reach)
+     times.set(p,start+time*(covered+km*entry)/length)
+    }
+    covered+=km
+   }
+   start+=time
+  }
+  // Terminals can be offset from the city center, particularly at quays.
+  for(const p of sights){
+   if(p.town===tr.from)times.set(p,0)
+   if(p.town===tr.to&&!times.has(p))times.set(p,1)
+  }
+  return [...times].sort((a,b)=>a[1]-b[1])
+ }
+ let flash
+ function pass(tr,t){
+  if(!(t>0))return
+  if(!routes.has(tr))routes.set(tr,crossings(tr))
+  for(const [p,at] of routes.get(tr)){
+   if(at>t)break
+   if(known(p))continue
+   state.placeFinds??={}
+   state.placeFinds[p.town]={sight:note(p).line,day:deliveryDate()}
+   const line='Discovered · '+p.name+' · '+p.town
+   flash={tr,line}
+   addLog('<b>'+line+'</b> · Visit in City services or return from the Journal.','travel')
+   save()
+   if(activeTab==='journal')journal()
   }
  }
- function close(){
-  if(panel)panel.hidden=true
-  trigger?.setAttribute('aria-expanded','false')
-  chosen=null;hits=[]
+ function message(tr){
+  if(!flash||flash.tr!==tr)return ''
+  // Start the reading time on the first rendered frame, after chart loading.
+  flash.until??=performance.now()+4800
+  if(performance.now()<flash.until)return flash.line
+  flash=null
+  return ''
  }
- function open(name){
-  if(!panel||!state.character)return
-  owner=state;anchor=state.location;lastSite=null
-  chosen=byTown.get(name)||null;filter='all';term=''
-  panel.hidden=false
-  trigger.setAttribute('aria-expanded','true')
-  render()
-  if(chosen)pan(town(chosen))
-  redraw()
-  panel.focus({preventScroll:true})
- }
- const fairTag=p=>nextFair(p)===0?'Market day':visited(p)?'Recorded':'Unvisited'
- function rows(){
-  const list=panel.querySelector('.placesList')
-  const visible=places.filter(p=>(filter==='all'||(filter==='fair'?nextFair(p)===0:!visited(p)))&&
-   (p.name+' '+p.town+' '+good(p.good).name).toLowerCase().includes(term.trim().toLowerCase()))
-  visible.sort((a,b)=>Number(local(b))-Number(local(a))||near(a)-near(b))
-  shown=visible
-  list.innerHTML=visible.map(p=>'<button type="button" data-site="'+p.town+'"><span class="placeThumb">'+plate(p).match(/<span .*<\/span>/)[0]+'<b>'+(p.i+1)+'</b></span><span><strong>'+p.name+'</strong><small>'+p.town+' · '+(local(p)?'Here · ':'')+fairTag(p)+'</small>'+(filter==='fair'?'<small>'+good(p.good).name+'</small>':'')+'</span><span aria-hidden="true">›</span></button>').join('')||'<p>'+(term?'No matching place.':'All places in this view are recorded.')+'</p>'
-  list.scrollTop=0
+ function atlas(add){
+  const list=found()
+  add('Places of interest','A merchant’s guide to the Strait','Watch the road as you travel. Places you pass are added to your Journal. Stop in the town and open City services to visit. Every six completed visits earn a travel ticket. Market day brings a bonus on one lot of local goods.',list.length+' of '+places.length+' discovered · '+count()+' visited')
+  for(const p of list){
+   const e=visited(p)
+   add('Places of interest',p.name,p.town,state.placeFinds?.[p.town]?.sight||e?.sight||note(p).line,
+    ...(e?[p.story,...p.options[e.choice]]:['Visit in City services in '+p.town+'.']),remembered(p),()=>plate(p))
+  }
  }
  function detail(p){
   const here=local(p),e=visited(p),weather=note(p),next=nextFair(p),g=good(p.good)
@@ -21146,10 +21143,7 @@ window.StraitPlaces=(()=>{
    body+='<p>'+p.story+'</p>'+p.options.map(([label],i)=>'<button type="button" class="placeAction" data-visit="'+i+'">'+label+'<small>'+(i?'Fee +'+formatMoney(8):Morality.preview(1))+'</small></button>').join('')
    if((n+1)%6===0)body+='<p>Recording this visit also earns a '+((n+1)%12?'ferry':'rail')+' ticket.</p>'
   }
-  if(!here){
-   if(state.travel)body+='<p>Visit from '+p.town+' after you arrive.</p>'
-   else body+='<button class="placeAction" type="button" data-plan>Plan route to '+p.town+'</button>'
-  }else if(!canAct)body+='<p>Return when you’re free to travel.</p>'
+  if(!canAct)body+='<p>Return when you’re free to travel.</p>'
   const sold=state.placeSales?.[p.town]===deliveryDate()
   body+='<div class="placeMarket"><small>'+(sold?'Order filled · Next market in 6 days':next?'Market '+(next===1?'tomorrow':'in '+next+' days'):'Market day · Until midnight')+'</small><p>'+p.buyer+' '+(sold?'bought':'will buy')+' one lot of '+g.name+' for the local bid plus '+formatMoney(premium)+'.</p>'
   if(canAct&&!next){
@@ -21158,52 +21152,78 @@ window.StraitPlaces=(()=>{
   }
   return body+'</div>'
  }
- // Keep scroll and focus stable while the clock runs. Only rebuild the
- // directory when the roster changes, or a detail when its actual sky changes.
- let lastMinute=-1,lastSite,sky
- function clock(){
-  const now=Math.floor(raceTime()*60)
-  if(chosen&&(lastMinute!==now||lastSite!==chosen)){
-   sky=note(chosen).sky;lastMinute=now;lastSite=chosen
-  }
-  return [state.location,!!state.travel,deliveryDate(),chosen&&sky,!!state.conditionHold,!!state.outlaw?.custody].join('|')
+ function visit(p){
+  if(p!==localSite())return
+  setTab('services',0)
+  panel.open=true
+  panel.scrollIntoView({block:'start'})
+  panel.querySelector('summary').focus({preventScroll:true})
  }
- function render(){
-  stamp=clock()
-  const n=count()
-  hits=[]
-  panel.innerHTML='<header><div>'+(chosen?'<button type="button" data-list>‹ All places</button>':'<h3>Places of the Strait</h3>')+'<small>'+n+' / 24 recorded</small></div><button type="button" aria-label="Close places" data-dismiss>×</button></header>'+
-   (chosen?'<div class="placeDetail">'+detail(chosen)+'</div>':
-    '<div class="placeSearch"><input type="search" placeholder="Find a place, town or good" aria-label="Search places"><nav>'+[['all','All'],['new','Unvisited'],['fair','Market day']].map(([id,label])=>'<button type="button" data-filter="'+id+'" aria-pressed="'+(filter===id)+'">'+label+'</button>').join('')+'</nav></div>'+
-    '<div class="placesList"></div><div class="placeFoot">'+(filter==='fair'?'Four buyers each day · One bonus sale per buyer':n===24?'Every page is in your Lore Atlas.':'Choose a stop · Free ticket at '+(6*Math.floor(n/6)+6)+' pages')+'</div>')
-  if(!chosen){
-   const input=panel.querySelector('input')
-   input.value=term
-   input.oninput=()=>{term=input.value;rows();redraw()}
-   rows()
-  }
+ function arrival(card){
+  const p=localSite()
+  if(!p||(visited(p)&&nextFair(p)))return
+  const b=document.createElement('button')
+  b.type='button';b.className='exVisit'
+  b.textContent=(nextFair(p)?'Visit':'Market day')+' · '+p.name+' →'
+  b.onclick=()=>{card.remove();visit(p)}
+  card.append(b)
  }
- function select(p){
-  chosen=p;render();pan(town(p));redraw();panel.focus({preventScroll:true})
+ function journal(){
+  const book=document.getElementById('placeNotes')
+  if(!book)return
+  const list=found().sort((a,b)=>Number(local(b))-Number(local(a))||
+   (state.placeFinds?.[b.town]?.day||0)-(state.placeFinds?.[a.town]?.day||0))
+  const key=[state.location,!!state.travel,deliveryDate(),...list.map(p=>p.town+!!visited(p)+nextFair(p))].join('|')
+  if(key===book.dataset.key)return
+  book.dataset.key=key
+  book.firstElementChild.textContent='Travel discoveries · '+list.length+' found · '+count()+' visited'
+  book.lastElementChild.innerHTML='<p>Pass a landmark to note it here. Visit in town to earn a ticket every six visits. '+count()+' of '+places.length+' visits complete.</p>'+
+   list.map(p=>'<button type="button" data-return="'+p.town+'" '+(state.travel?'disabled':'')+'><strong>'+p.name+'</strong><span>'+p.town+' · '+(visited(p)?'Visited':'Discovered')+(nextFair(p)?'':' · Market day · '+good(p.good).name)+'</span><span>'+(state.travel?'Underway':local(p)?'Visit now →':'Plan route →')+'</span></button>').join('')
+ }
+ function update(){
+  if(!panel||!state)return
+  if(activeTab==='journal')journal()
+  const p=localSite()
+  if(owner!==state||p!==chosen){
+   owner=state;chosen=p;panel.open=false;panel.hidden=!p;stamp=''
+   panel.firstElementChild.textContent=''
+   panel.lastElementChild.replaceChildren()
+  }
+  if(!p)return
+  const key=[p.town,deliveryDate(),nextFair(p),visited(p)?.choice,state.cargo[p.good]||0,
+   !!state.conditionHold,!!state.outlaw?.custody,Math.floor(state.hour*4),remembered(p)].join('|')
+  if(stamp===key)return
+  stamp=key
+  panel.firstElementChild.textContent=(visited(p)?'Revisit':'Visit')+' · '+p.name+(nextFair(p)?'':' · Market day')
+  panel.lastElementChild.innerHTML=detail(p)
+ }
+ function mount(after){
+  panel=document.createElement('details')
+  panel.id='servicePlaces';panel.hidden=true
+  panel.innerHTML='<summary></summary><section id="straitPlaces"></section>'
+  after.after(panel)
+  panel.onclick=e=>{const b=e.target.closest('button');if(b)act(b)}
+  panel.ontoggle=()=>{if(panel.open)update()}
+  const book=document.createElement('details')
+  book.id='placeNotes'
+  book.innerHTML='<summary>Travel discoveries</summary><div></div>'
+  document.querySelector('#tab-journal h2').after(book)
+  book.onclick=e=>{
+   const b=e.target.closest('[data-return]')
+   if(!b||state.travel)return
+   const p=byTown.get(b.dataset.return)
+   if(!known(p))return
+   if(local(p))return visit(p)
+   const route=bestRouteTo(p.town)
+   if(route)planOrder({dest:p.town},route.mode)
+   else toast('No route available to '+p.town)
+  }
  }
  function act(b){
-  if(owner!==state||panel.hidden||!panel.contains(b))return
-  const d=b.dataset,p=chosen
-  if('dismiss' in d){close();redraw();trigger.focus({preventScroll:true});return}
-  if('list' in d){chosen=null;render();redraw();return}
-  if(d.filter){filter=d.filter;render();redraw();return}
-  if(d.site)return select(byTown.get(d.site))
-  if(!p||state.travel||checkMerchantCondition()||state.outlaw?.custody||state.conditionHold)return
-  if('plan' in d){
-   if(local(p))return
-   const route=bestRouteTo(p.town)
-   if(!route){b.textContent='No available route';return}
-   close();planOrder({dest:p.town},route.mode);return
-  }
-  if(!local(p))return
-  if(stamp!==clock()){render();return}
+  const p=localSite(),d=b.dataset
+  if(!p||p!==chosen||owner!==state||!panel.contains(b)||state.conditionHold||state.outlaw?.custody||checkMerchantCondition())return
   if('shop' in d){
-   close();setTab('market',0)
+   setTab('market',0)
    const q=document.getElementById('marketSearch')
    document.getElementById('clearBoard').click()
    q.value=good(p.good).name;q.dispatchEvent(new Event('input',{bubbles:true}));return
@@ -21231,58 +21251,7 @@ window.StraitPlaces=(()=>{
    addLog('<b>'+p.name+'</b> · Market day bonus +'+formatMoney(premium),'trade')
    sellGood(p.good,false,1)
   }else return
-  save();refresh();render();redraw()
- }
- function mount(ui,button,move,paint){
-  trigger=button;pan=move;redraw=paint
-  panel=document.createElement('section')
-  panel.id='straitPlaces';panel.tabIndex=-1;panel.hidden=true;panel.setAttribute('aria-label','Places of interest')
-  trigger.setAttribute('aria-controls',panel.id);trigger.setAttribute('aria-expanded','false')
-  ui.append(panel)
-  panel.onclick=e=>{const b=e.target.closest('button');if(b)act(b)}
-  document.addEventListener('keydown',e=>{
-   if(e.key==='Escape'&&!panel.hidden&&!document.querySelector('dialog[open]')&&!document.body.dataset.surface){
-    e.preventDefault();e.stopImmediatePropagation();close();redraw();trigger.focus({preventScroll:true})
-   }
-  },true)
- }
- function toggle(){if(panel.hidden)open();else{close();redraw()}}
- function pick(x,y){
-  const h=hits.find(h=>Math.hypot(h.x-x,h.y-y)<13*dpr)
-  if(!h||panel.hidden)return false
-  select(h.p);return true
- }
- function pins(v){
-  if(!panel||panel.hidden)return
-  if(owner!==state||anchor!==state.location){close();return}
-  if(stamp!==clock()){
-   if(chosen){
-    const y=panel.lastChild.scrollTop
-    panel.lastChild.innerHTML=detail(chosen)
-    panel.lastChild.scrollTop=y
-   }else{const y=panel.querySelector('.placesList').scrollTop;rows();panel.querySelector('.placesList').scrollTop=y}
-   stamp=clock()
-  }
-  hits=[]
-  const sites=chosen?[chosen]:shown
-  ctx.save();ctx.scale(dpr,dpr)
-  for(const p of sites){
-   const c=town(p),x=(v.left+c.x*v.scale)/dpr,y=(v.top+ReliefMap.project(c.x,c.y,v)*v.scale)/dpr
-   if(x<0||y<0||x>canvas.width/dpr||y>canvas.height/dpr)continue
-   if(!chosen&&hits.some(h=>Math.hypot(h.x/dpr-x,h.y/dpr-y)<22))continue
-   const color=!nextFair(p)?'#ffca6a':visited(p)?'#9ef0d2':'#fff3ce'
-   const r=chosen?19:10
-   ctx.beginPath();ctx.arc(x,y,r,0,Math.PI*2)
-   ctx.strokeStyle='#082935';ctx.lineWidth=4;ctx.stroke()
-   ctx.strokeStyle=color;ctx.lineWidth=1.8;ctx.stroke()
-   if(!chosen){
-    ctx.fillStyle='#092e38';ctx.fill()
-    ctx.fillStyle=color;ctx.font='bold 12px Georgia';ctx.textBaseline='middle';ctx.textAlign='center'
-    ctx.fillText(visited(p)?'✓':String(p.i+1),x,y+.5)
-   }
-   hits.push({x:x*dpr,y:y*dpr,p})
-  }
-  ctx.restore()
+  save();refresh()
  }
  // At close scale the actual map lights keep local hours. No extra sprites.
  function lights(v,night,motion){
@@ -21313,10 +21282,7 @@ window.StraitPlaces=(()=>{
   }
   ctx.restore()
  }
- function report(p){
-  return !nextFair(p)?'Market day · '+p.buyer+' offer a premium for '+good(p.good).name+'.':note(p).line
- }
- return {mount,toggle,close,open,pick,pins,lights,atlas,report,at:name=>byTown.get(name)}
+ return {mount,update,pass,message,arrival,lights,atlas,at:name=>byTown.get(name)}
 })()
 
 window.SarethArt=(()=>{
