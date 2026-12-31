@@ -30,6 +30,10 @@ def test_regional_stories():
         page.select_option('#appStart', 'Sarnvik')
         page.click('#appSubmit')
         page.click('#studioStoryInner [data-volume="snowline"]')
+        # A hint and a discovery survive leaving the scene without counting as verdict evidence.
+        page.click('#studioStoryInner [data-answer="1"]')
+        assert js("document.querySelector('[data-clue] [role=status]').textContent.length>0")
+        page.click('#studioStoryInner [data-answer="0"]')
         page.click('#studioStoryInner [data-witness] summary')
         page.wait_for_function("state.studio.books.snowline.heard?.[0]")
         page.click('#studioStoryInner .stoneTip summary')
@@ -44,6 +48,7 @@ def test_regional_stories():
         page.click('#continueBtn')
         js("setTab('journal');renderCaseJournal()")
         assert js('state.studio.books.snowline.entries.length') == 1
+        assert js('state.studio.books.snowline.examined[0]&&state.studio.books.snowline.solved.length===0')
         assert js("document.querySelectorAll('#caseJournal [data-volume]').length") == 6
         play = r"""
         ({id,start,ending})=>{
@@ -63,7 +68,7 @@ def test_regional_stories():
           }
           if(state.location!==start)arrive(start)
           const titles=new Set(), interviews=new Set()
-          let finalState
+          let finalState, locked=0, investigations=beginning
           for(let i=beginning;i<20;i++){
             if(i>beginning){
               const dest=storyPin
@@ -92,6 +97,25 @@ def test_regional_stories():
             }
             ok(!/undefined|NaN|\[\d+\?/.test($('#studioStoryInner').textContent),'branch '+i)
             titles.add($('#studioStoryInner h2').textContent)
+            const check=$('#studioStoryInner [data-clue]')
+            if(i<19&&check){
+              investigations++
+              if(check.hasAttribute('data-inspect')){
+                const lock=$('[data-book-choice]:disabled')
+                if(lock){
+                  locked++
+                  lock.click()
+                  ok(f.entries.length===i,'locked action')
+                }
+                ok($('[data-book-choice]:enabled'),'alternative '+i)
+                const [a,b]=check.querySelectorAll('button')
+                a.click()
+                if(!b.disabled)b.click()
+                ok(a.disabled&&b.disabled&&f.examined[i]&&f.solved.length===0,'local evidence '+i)
+                ok(!$('[data-book-choice]:disabled'),'discovery opens choice '+i)
+                ok(check.querySelector('[role=status]').textContent.length>30,'finding '+i)
+              }
+            }
             if(i===19&&ending===2){
               finalState=JSON.stringify(state)
               ok($('[data-book-choice="2"]').disabled,'missing lock')
@@ -108,12 +132,16 @@ def test_regional_stories():
             btn.click()
             ok(f.entries.length===i+1&&cash===state.cash,'settlement '+i)
           }
+          ok(investigations===14&&locked>=6,'scene investigations')
+          ok(Object.keys(f.examined).length===11,'discoveries')
+          ok(document.querySelectorAll('#studioStoryInner .stoneScene p').length>=4,'epilogue')
           ok(interviews.size===20-beginning,'unique interviews')
           ok(titles.size===20-beginning&&f.ending&&f.entries.length===20,'completion')
           click('#studioStoryInner [data-back]')
           setTab('journal');renderCaseJournal()
           ok(document.querySelectorAll('#caseJournal [data-chapter]').length===20,'file')
           ok(document.querySelectorAll('#caseJournal [data-interview]').length===20,'archive interviews')
+          ok(document.querySelectorAll('#caseJournal [data-finding]').length===14,'archive findings')
           ok(inkCases().list.every(([,text])=>text.includes('data-interview')&&!/undefined|NaN|\[\d+\?/.test(text)),'archived testimony')
           ok(inkCases().list.length===20&&!storyPin,'evidence')
           const cash=state.cash
