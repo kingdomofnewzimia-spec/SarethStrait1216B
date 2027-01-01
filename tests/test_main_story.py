@@ -34,6 +34,7 @@ def test_main_story():
         assert '1 / 40 · Sarnvik' in page.locator('#studioStoryInner .studio-kicker').text_content()
         assert page.locator('#studioStoryInner h2').inner_text() == 'Her Good Boots'
         assert 'At nine that morning' in page.locator('#studioStoryInner .stoneScene').inner_text()
+        assert 'I’m a pilot' in page.locator('#studioStoryInner .stoneScene').inner_text()
         assert page.locator('#studioStoryInner [data-book-choice]').count() == 4
         assert page.locator('#studioStoryInner .stoneScene [data-scene-art]').get_attribute('data-scene-art') == 'tide-0'
         page.click('#studioStoryInner [data-answer="0"]')
@@ -42,9 +43,14 @@ def test_main_story():
             if(!box.querySelector('button').disabled)box.querySelector('[data-answer="1"]').click()
         }""")
         page.click('#studioStoryInner [data-book-choice="1"]')
+        next_scene = page.locator('#studioStoryInner [data-brief]').text_content()
         page.click('#studioStoryInner [data-back]')
         js("""() => {
             setTab('journal');renderCaseJournal()
+        }""")
+        assert 'Isethmar' in page.locator('#caseJournal [data-story-destination]').inner_text()
+        assert next_scene in page.locator('#caseJournal [data-brief]').text_content()
+        js("""() => {
             document.querySelector('#caseJournal [data-volume="snowline"]').click()
             document.querySelector('#studioStoryInner [data-back]').click()
             save();flushLedger()
@@ -56,7 +62,7 @@ def test_main_story():
         assert js("state.studio.books.tide.examined[0]&&state.studio.books.tide.solved.length===0")
         assert js("state.studio.books.tide.entries[0].door==='neighbors'")
         play = r"""
-        ({id,start,ending})=>{
+        ({id,start,ending,nextScene})=>{
           const $=s=>document.querySelector(s)
           const ok=(x,l)=>{if(!x)throw Error(id+' '+l+' '+$('#studioStoryInner').innerText.slice(0,140))}
           const click=s=>{const b=$(s);ok(b&&!b.disabled,s);b.click();return b}
@@ -105,6 +111,8 @@ def test_main_story():
             if(i===39)ok($('#studioStoryInner .stoneScene').textContent.includes('neighbors have come'),'testimony')
             const brief=$('#studioStoryInner [data-brief]')
             ok(brief?.querySelector('strong')?.textContent.length>15,'visible objective '+i)
+            ok(brief.textContent===nextScene,'same objective after travel or reload '+i)
+            ok(!brief.querySelector('[data-story-destination]'),'already at destination '+i)
             ok(!briefs.has(brief.textContent),'stale recap '+i)
             briefs.add(brief.textContent)
             if(i===39)ok(document.querySelectorAll('#studioStoryInner [data-stakes]').length===3,'ending stakes')
@@ -157,6 +165,7 @@ def test_main_story():
             const cash=state.cash
             btn.click()
             ok(f.entries.length===i+1&&cash===state.cash,'settlement '+i)
+            if(i<39)nextScene=$('#studioStoryInner [data-brief]').textContent
           }
           ok(investigations===27&&locked>=6,'scene investigations')
           ok(Object.keys(f.examined).length===22,'discoveries')
@@ -167,6 +176,7 @@ def test_main_story():
           click('#studioStoryInner [data-back]')
           setTab('journal');renderCaseJournal()
           ok(document.querySelectorAll('#caseJournal [data-chapter]').length===40,'file')
+          ok(document.querySelectorAll('#caseJournal [data-context]').length===39,'archived chapter introductions')
           ok(document.querySelectorAll('#caseJournal [data-interview]').length===40,'archive interviews')
           ok(document.querySelectorAll('#caseJournal [data-finding]').length===27,'archive findings')
           ok(inkCases().list.every(([,text])=>text.includes('data-interview')&&!/undefined|NaN|\[\d+\?/.test(text)),'archived testimony')
@@ -224,7 +234,7 @@ def test_main_story():
           return f.ending
         }
         """
-        print(js(play, dict(id='tide', start='Isethmar', ending=2)), flush=True)
+        print(js(play, dict(id='tide', start='Isethmar', ending=2, nextScene=next_scene)), flush=True)
         js('save();flushLedger()')
         page.reload()
         page.click('#continueBtn')
