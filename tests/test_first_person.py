@@ -1,0 +1,95 @@
+"""End-to-end landscape, save/load, and travel checks against the single-file build."""
+
+import shutil
+from functools import partial
+from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from threading import Thread
+
+from playwright.sync_api import sync_playwright
+
+
+def test_first_person():
+    root = Path(__file__).resolve().parents[1]
+    handler = partial(SimpleHTTPRequestHandler, directory=str(root))
+    with ThreadingHTTPServer(("127.0.0.1", 0), handler) as server, sync_playwright() as pw:
+        Thread(target=server.serve_forever, daemon=True).start()
+        browser = pw.chromium.launch(executable_path=shutil.which("chromium"))
+        try:
+            page = browser.new_page(viewport={"width": 870, "height": 635}, has_touch=True)
+            page.set_default_timeout(150000)
+            errors = []
+            page.on("pageerror", lambda exc: errors.append(str(exc)))
+            page.goto(f"http://127.0.0.1:{server.server_port}/")
+            page.click(".seaMenu .gilded")
+            page.click("#startNew")
+            page.select_option("#appStart", "Neshavur")
+            page.click("#appSubmit")
+            page.click("[data-file-letter]")
+            page.wait_for_function("mapLoaded && !document.body.dataset.surface && ReliefMap.active()")
+            js = page.evaluate
+            js("showPortLedger(false);state.hour=10;refresh()")
+            view = page.frame_locator("#landscapeView")
+            ready = "el('landscapeView')?.contentDocument?.getElementById('loading')?.hidden"
+            page.click("#firstPerson")
+            page.wait_for_function(ready)
+            assert view.locator("#place").inner_text() == "Neshavur"
+            view.locator("#play").click()
+            view.locator("#choices button").nth(1).click()
+            assert view.locator("#place").inner_text() == "Orsavel Highlands"
+            view.locator("#play").click()
+            page.wait_for_function("""+el('landscapeView').contentDocument.getElementById('progress').value>.13""")
+            page.keyboard.press("Escape")
+            page.wait_for_function("!FirstPerson.active() && mapIsVisible()")
+            assert js("state.location==='Neshavur' && !state.travel")
+            print("Town view, scenic tour and return passed", flush=True)
+
+            # Load the actual ferry geometry partway through a slow passage.
+            js("""() => {
+                const from=state.location,to='Urdavel',plan=playerPlan(from,to,'ferry')
+                state.travel={...plan,from,to,mode:'ferry',hrs:quotePlan(plan).hrs,
+                    animMs:4000000,start:performance.now()-1820000,clockProgress:.455}
+                flushLedger()
+            }""")
+            page.reload()
+            page.click("#continueBtn")
+            page.wait_for_function("mapLoaded && !document.body.dataset.surface && ReliefMap.active()")
+            page.set_viewport_size({"width": 390, "height": 844})
+            js("showPortLedger(false)")
+            page.tap("#firstPerson")
+            page.wait_for_function(ready)
+            assert view.locator("#place").inner_text() == "Ferry"
+            assert view.locator("#progress").is_disabled()
+            assert view.locator("#switch").is_disabled()
+            assert abs(float(view.locator("#progress").input_value()) - js("travelProgress()")) < .01
+            assert js("state.travel.clockProgress>=.455")
+            assert view.locator("#map").evaluate("b=>b.getBoundingClientRect().right<=innerWidth")
+            view.locator("#play").tap()
+            page.wait_for_function("Waycamp.isOpen() && state.travel.camped && !FirstPerson.active()")
+            page.click('#campBook [data-wc="leave"]')
+            assert js("!state.travel.camped")
+            print("Save recovery, touch controls and camping passed", flush=True)
+
+            # Verify the camera follows transfers without having to exit the viewer.
+            js("""() => {
+                const tr=state.travel, a=ROUTES.find(l=>l.key==='R24')
+                const legs=[{mode:'railroad',points:a.alignment,km:55},
+                            {mode:'skybridge',points:[[263,243],[95,593]],km:120}]
+                Object.assign(tr,{legs,km:175,hrs:2,clockProgress:.23,start:performance.now()-tr.animMs*.23})
+            }""")
+            page.keyboard.press("v")
+            page.wait_for_function(ready)
+            assert view.locator("#place").inner_text() == "Railway"
+            js("state.travel.start=performance.now()-state.travel.animMs*.72")
+            page.wait_for_function("el('landscapeView')?.contentDocument?.getElementById('place').textContent==='Zeppelin'")
+            js("state.travel.start=performance.now()-state.travel.animMs")
+            page.wait_for_function("!FirstPerson.active() && !state.travel && state.location==='Urdavel'")
+            print("Transfers and arrival passed", flush=True)
+            assert not errors, errors
+        finally:
+            browser.close()
+            server.shutdown()
+
+
+if __name__ == "__main__":
+    test_first_person()

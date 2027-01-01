@@ -1863,7 +1863,7 @@ const ReliefMap=(()=>{
   a.restore()
  }
  return {sync,init,active,config,height,project,mapY,use,render,cycle,setAngle,
-  get renders(){return renders},get reason(){return reason},
+  get survey(){return dem},get renders(){return renders},get reason(){return reason},
   get ready(){return ready},get pending(){return pending},get detailed(){return !!worker}}
 })()
 
@@ -4282,7 +4282,7 @@ return {cx:cw/2,cy:ch/2,r:radius};
 }
 const terrainLayer=document.createElement('canvas'),terrainContext=terrainLayer.getContext('2d');
 let terrainJob=0,terrainStamp='';
-function mapIsVisible(){return !document.hidden&&!document.body.dataset.surface&&(!el('ledger').classList.contains('open')||innerWidth>=1050)&&el('cover').classList.contains('hidden');}
+function mapIsVisible(){return !window.FirstPerson?.active()&&!document.hidden&&!document.body.dataset.surface&&(!el('ledger').classList.contains('open')||innerWidth>=1050)&&el('cover').classList.contains('hidden');}
 function chartView(pp){
 
 const normal=dpr*Math.max(window.innerWidth/MAP_W,window.innerHeight/MAP_H)*chartPrefs.zoom/2.5;
@@ -4956,6 +4956,7 @@ if(!force && t-lastDrawT<delay)return;
   lastDrawT=t;
 if(!mapIsVisible()){
 if(state.travel && el('incidentModal').classList.contains('hidden'))currentPlayerPoint();
+window.FirstPerson?.check();
     return;
 }
   requestMapFrame(currentPlayerPoint());
@@ -21578,5 +21579,958 @@ window.SarethArt=(()=>{
  },{once:true})
  return {art,after,incident,entry,service,jobs}
 })()
+</script>
+<style>
+.chartTools #firstPerson{font:700 14px var(--sans);color:#ffe6ae;letter-spacing:.02em;border-color:#d9b977}
+@media(max-height:550px) and (max-width:440px){.chartTools.chartTools{gap:2px}.chartTools.chartTools button{max-width:39px}}
+@media(max-width:500px){#voyageHud .campFilmButtons{max-width:42%}#voyageHud .campFilmButtons button{justify-content:center;flex:1 0 100%;min-height:32px}}
+</style>
+<script>
+// First-person travel shares the survey and reads the merchant's position.
+// Only the existing chart loop advances travel, settles fares or handles arrivals.
+window.FirstPerson=(()=>{
+ let pane=null,owner,trip,observer,dispose;
+ const active=()=>!!pane;
+ function blocked(){
+  return !state||!el('cover').classList.contains('hidden')||state.conditionHold||state.outlaw?.custody||
+    state.travel?.camped||outlawPause||document.body.dataset.surface||
+    document.querySelector('dialog[open],#incidentModal:not(.hidden),#civicModal:not(.hidden),#conditionModal:not([hidden]),#rivalModal:not(.hidden),#studioStoryModal:not([hidden])')
+ }
+ function close(){
+  if(!pane)return;
+  const old=pane,button=el('firstPerson'),restore=old===document.activeElement;
+  pane=null;observer.disconnect();dispose?.();dispose=null;
+  old.remove();owner=trip=null;
+  button.setAttribute('aria-pressed','false');
+  if(restore&&!blocked())button.focus({preventScroll:true});
+  requestAnimationFrame(()=>{if(mapIsVisible())draw(performance.now(),true)})
+ }
+ function check(){
+  if(pane&&(state!==owner||state.travel!==trip||blocked()||window.PassageWorld?.cinematic()))close()
+ }
+ function open(){
+  if(pane){close();return}
+  if(blocked())return;
+  if(!ReliefMap.active()||!shoreGrid)return toast('The landscape is still loading. Try again when the terrain is ready.');
+  if(window.PassageWorld?.cinematic())el('voyageStop').click();
+  window.showPortLedger(false);
+  owner=state;trip=state.travel;
+  const frame=pane=document.createElement('iframe');
+  frame.id='landscapeView';frame.title='First-person view of the Sareth Strait';
+  frame.style.cssText='position:fixed!important;inset:0!important;background:#0e2326;border:0!important;width:100%!important;height:100%!important;z-index:2147483000!important';
+  const fail=err=>{
+   if(frame!==pane)return;
+   console.warn('Landscape unavailable',err);
+   close();toast('First-person view needs WebGL 2. The chart is still available.')
+  };
+  frame.onload=()=>{
+   if(frame!==pane)return;
+   frame.focus({preventScroll:true});
+   try{dispose=mountLandscape(frame.contentWindow,frame.contentDocument,()=>frame===pane,fail)}catch(e){fail(e)}
+  };
+  frame.srcdoc="<!DOCTYPE html>\n<html lang=\"en\">\n<meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width,initial-scale=1,viewport-fit=cover\">\n<link rel=\"icon\" href=\"data:,\">\n<title>Through the Strait · Merchants of the Sareth Strait</title>\n<style>*{box-sizing:border-box}body{margin:0;overflow:hidden;background:#0e2326;color:#fff5d9;user-select:none;font:15px Georgia,serif;--gold:#f6d590;--edge:rgba(244,217,170,.53);--p:clamp(16px,3.1vw,50px)}\n[hidden],body.hide :is(header,#bottom,#ride,#hint,#shades,nav),body.chart :is(#heading,#bottom,#ride,#hint,#light),#restore{display:none!important}\nbutton{border:none;background:none;color:inherit;font:inherit;cursor:pointer;padding:0;touch-action:manipulation}\nbutton:focus-visible,input:focus-visible{outline:2px solid #fff}#world,#shades,#chart,#loading{position:fixed;inset:0;width:100%;height:100%}\ncanvas{touch-action:none;cursor:grab;outline:none}canvas:active{cursor:grabbing}#shades{pointer-events:none;background:linear-gradient(#06131899,transparent 21%,transparent 69%,#041419a8),radial-gradient(ellipse at center,transparent 61%,#07171c22)}\nheader,#bottom{position:fixed;display:flex;align-items:center;justify-content:space-between;left:var(--p);right:var(--p);pointer-events:none;text-shadow:0 1px 6px #000a}\nheader{top:max(22px,env(safe-area-inset-top))}header button,#bottom button{pointer-events:auto}\n#name,#tools,#map,#trip,#go,nav button{display:flex;align-items:center;gap:13px}#name svg{color:var(--gold);filter:drop-shadow(0 1px 3px #0008)}\n.cap{font:600 10px/1.45 system-ui;letter-spacing:2.4px;color:var(--gold);text-transform:uppercase}\n#switch{font-size:clamp(20px,2.1vw,32px);text-shadow:inherit}\n.arrow{display:inline-block;border-right:1px solid;border-bottom:1px solid;width:8px;height:8px;transform:translateY(-4px) rotate(45deg);margin-left:6px}\n#heading,#go{position:absolute;left:50%;transform:translateX(-50%)}#heading{text-align:center;top:0}\n#ruler{width:200px;height:20px;border-top:1px solid var(--edge);background:repeating-linear-gradient(90deg,#fff9 0 1px,transparent 1px 13px) top/100% 5px no-repeat,repeating-linear-gradient(90deg,var(--gold) 0 1px,transparent 1px 65px) top/100% 10px no-repeat;mask-image:linear-gradient(90deg,transparent,#000 28% 72%,transparent)}\n#ruler:after{content:\"\";display:inline-block;vertical-align:top;border:5px solid transparent;border-top:10px solid var(--gold)}\n#bearing{font:600 12px system-ui;letter-spacing:2px}\n#tools button,#go button,#clean,#restore,#trip button{height:44px;min-width:44px;display:grid;place-items:center;border:1px solid var(--edge);border-radius:50%;background:#0c2329b8;backdrop-filter:blur(12px)}\n#tools #map,#go #play{display:flex;border-radius:22px;padding:0 20px;gap:10px;font-size:17px}\nbutton svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}\n#bottom{bottom:max(44px,calc(env(safe-area-inset-bottom) + 22px))}\n#trip button{font-size:23px;min-width:33px;height:33px}#destination{font-size:19px;margin-top:4px}\n#go #play{background:linear-gradient(#fff1c8,#e2bd7d);color:#11282b;font-weight:bold;min-width:132px;justify-content:center}\n#play:before{content:'';border-left:10px solid;border-top:6px solid transparent;border-bottom:6px solid transparent}#play.playing:before{width:4px;border:0;border-inline:3px solid;height:12px}\n#reset{font-size:23px}button:hover{color:white;filter:brightness(1.15)}\n#ride{position:fixed;bottom:max(12px,env(safe-area-inset-bottom));left:var(--p);right:var(--p)}\ninput{margin:0;width:100%;accent-color:var(--gold);cursor:pointer}\n#progress{appearance:none;height:16px;background:linear-gradient(90deg,var(--gold) var(--at),#ffffff73 var(--at)) center/100% 2px no-repeat}\n#progress::-webkit-slider-thumb{appearance:none;background:#ffe1a2;border:1px solid #fff3d1;width:11px;height:11px;border-radius:50%;box-shadow:0 1px 5px #0006}\n#hint,#where,#restore{position:fixed;bottom:114px;left:50%;transform:translateX(-50%);text-align:center;font:13px/1.5 system-ui;color:white;background:#06191ec4;border-radius:24px;padding:8px 18px;pointer-events:none;transition:opacity .6s}\nbody.hide #restore{display:block!important;bottom:18px;pointer-events:auto;opacity:.32}\nnav{position:fixed;top:93px;left:var(--p);padding:7px;background:#0b2429f5;box-shadow:0 8px 30px #0004;border:1px solid var(--edge);border-radius:10px;min-width:min(285px,90vw);max-height:calc(100dvh - 200px);overflow:auto;z-index:2}\nnav button{padding:12px 15px;border-radius:5px;width:100%;justify-content:space-between;font-size:17px}\nnav button:hover,nav button.active{background:#f6d5901c;color:var(--gold)}nav small{color:#dfc28e;font:11px system-ui;letter-spacing:.3px}#skies{left:auto;right:var(--p);min-width:190px}\n#chart,#loading{background:radial-gradient(#204249,#08191f);display:grid;place-items:center}#where{bottom:18px}\n#plate{width:min(97vw,calc((100dvh - 170px)*1.25));height:auto;cursor:crosshair;border:1px solid var(--edge);margin-top:26px}#loading{text-align:center;z-index:5}h1{font:normal 36px Georgia;margin:12px 0}#loading p{opacity:.8}\n@media(max-width:900px){#heading{top:64px}#ruler{width:138px}#go{position:static;transform:none}#destination{font-size:16px}}\n@media(max-width:660px){#name svg,#map span,#clean{display:none!important}#tools #map{padding:0;justify-content:center}#tools,#go{gap:7px}#switch{font-size:19px}#bottom{flex-wrap:wrap;gap:16px;justify-content:center}#trip{width:100%;justify-content:center;text-align:center}#hint{bottom:165px;width:max-content;max-width:95%;font-size:11px}.cap{font-size:9px;letter-spacing:1.5px}#where{width:max-content;max-width:92vw}#name{max-width:65%}#clean{position:absolute;right:0;bottom:0}#bottom #clean{display:grid!important;min-width:36px;height:36px}#heading{top:62px}}\n@media(max-height:490px){header{top:10px}#bottom{bottom:25px}#hint,#heading{display:none}#ride{bottom:2px}nav{top:64px;max-height:62vh}#plate{width:min(90vw,calc((100dvh - 118px)*1.25))}#where{bottom:3px}#trip{width:auto}#go{position:static;transform:none}}\n\n#shades{z-index:0}body.chart #shades{display:none}body.chart #name svg{color:var(--gold)}\n#where{color:#f9e6c4}body.hide #restore:hover{opacity:.94}\n@media(max-width:660px){body.chart #map span{display:inline!important}body.chart #tools #map{padding:0 12px;font-size:14px}body.chart #map svg{display:none}}\n\nbody:not(.tour) :is(#back,#next),body:not(.tour):not(.passage) #ride,\nbody.passage .arrow,body:not(.tour) #play:before{display:none}\nbody.passage #progress{pointer-events:none;opacity:1}\n#switch:disabled{cursor:default}\nbody:not(.tour) #play{font-size:16px}\n#tools #map{color:#ffe7aa;border-color:#e5c188}\n#tools #map span{display:inline!important}\n@media(max-width:660px){\n #tools #map{padding-inline:12px;font-size:14px}\n #tools #map svg{display:none}\n #name{max-width:60%}\n #name .cap{letter-spacing:1px}\n #switch{font-size:18px}\n}\n@media(max-width:420px){#name{max-width:55%}body.chart #name{max-width:54%}}\n</style>\n<canvas id=\"world\" tabindex=\"0\" aria-label=\"First-person landscape. Drag to look. Move with W A S D.\"></canvas>\n<div id=\"chart\" hidden><canvas id=\"plate\" aria-label=\"Choose a point on the Sareth Strait\"></canvas><div id=\"where\">Choose a point on the map</div></div>\n<div id=\"shades\"></div>\n<header>\n<div id=\"name\"><svg viewBox=\"0 0 64 64\" width=\"48\" height=\"48\" fill=\"none\" stroke=\"currentColor\"><circle cx=\"32\" cy=\"32\" r=\"23\"/><circle cx=\"32\" cy=\"32\" r=\"20\" stroke-dasharray=\"1 3\"/><path d=\"M32 1 L36 27 L62 32 L36 36 L32 63 L28 36 L2 32 L28 27Z\"/><path fill=\"currentColor\" d=\"M32 1V32L28 27ZM32 63V32L36 36ZM2 32H32L28 36ZM62 32H32L36 27Z\"/></svg>\n<div><div class=\"cap\" id=\"region\">Sareth Strait</div><button id=\"switch\" aria-expanded=\"false\"><span id=\"place\">Orsavel Highlands</span> <span class=\"arrow\"></span></button></div></div>\n<div id=\"heading\"><div id=\"ruler\"></div><b id=\"bearing\">W</b></div>\n<div id=\"tools\"><button id=\"light\" aria-label=\"Change light and weather\" title=\"Light & weather\"></button>\n<button id=\"map\"><svg viewBox=\"0 0 24 24\"><path d=\"M2 5l7-3 6 3 7-3v17l-7 3-6-3-7 3zM9 2v17M15 5v17\"/></svg><span>Back to map</span></button></div>\n</header>\n<nav id=\"choices\" hidden></nav><nav id=\"skies\" hidden></nav>\n<div id=\"bottom\">\n<div id=\"trip\"><button id=\"back\" aria-label=\"Previous landscape\">‹</button><div><div id=\"mode\" class=\"cap\"></div><div id=\"destination\"></div></div><button id=\"next\" aria-label=\"Next landscape\">›</button></div>\n<div id=\"go\"><button id=\"play\">Travel</button><button id=\"reset\" aria-label=\"Reset viewpoint\" title=\"Reset viewpoint\">↺</button></div>\n<button id=\"clean\" aria-label=\"Hide controls\" title=\"Hide controls (H)\"><svg viewBox=\"0 0 24 24\"><path d=\"M2 8V3h5M17 3h5v5M2 16v5h5M22 16v5h-5\"/></svg></button>\n</div>\n<div id=\"ride\"><input type=\"range\" id=\"progress\" step=\".0001\" min=\"0\" max=\"1\" value=\"0\" aria-label=\"Travel along route\"></div>\n<div id=\"hint\">Drag to look around &nbsp; · &nbsp; W A S D to move &nbsp; · &nbsp; H to hide controls</div>\n<button id=\"restore\" aria-label=\"Show controls\">Show controls</button>\n<div id=\"loading\"><div><div class=\"cap\">Merchants of the Sareth Strait</div><h1>Through the Strait</h1><p>Preparing the landscape…</p></div></div>\n</html>";
+  el('firstPerson').setAttribute('aria-pressed','true');
+  document.body.append(frame);
+  observer.observe(document.body,{subtree:true,attributes:true,attributeFilter:['hidden','open','data-surface','class']})
+ }
+ document.addEventListener('DOMContentLoaded',()=>{
+  observer=new MutationObserver(check);
+  const b=document.createElement('button');
+  b.type='button';b.id='firstPerson';b.textContent='1st';
+  b.title='First-person view (V)';b.setAttribute('aria-label','First-person view');
+  b.setAttribute('aria-keyshortcuts','V');b.setAttribute('aria-pressed','false');
+  b.onclick=open;
+  el('terrainSwitch').after(b);
+  const entry=document.createElement('button');
+  entry.type='button';entry.id='chartFirstPerson';entry.textContent='Open first-person view';entry.className='wide';entry.onclick=open;
+  const tip=document.createElement('p');
+  tip.textContent='Select 1st on the map or press V to look around. Follow your current journey, or try a scenic tour while in town. Tours leave your merchant in place. Press Esc to return.';
+  el('voyageSettings')?.prepend(tip,entry);
+  const filmButton=document.createElement('button');
+  filmButton.type='button';filmButton.id='filmFirstPerson';filmButton.textContent='First person';filmButton.onclick=open;
+  el('filmCamp')?.before(filmButton);
+  document.addEventListener('keydown',e=>{
+   if(e.repeat||e.altKey||e.ctrlKey||e.metaKey||e.target.closest?.('input,select,textarea,[contenteditable=true]'))return;
+   if((pane&&e.key==='Escape')||(e.key.toLowerCase()==='v'&&!blocked())){
+    e.preventDefault();e.stopImmediatePropagation();open()
+   }
+  },true)
+ });
+ const windowParentCamp=()=>window.Waycamp.enter();
+ function mountLandscape(window,document,alive,fail){
+  const ports=CITIES.map(c=>[c.name,c.x,c.y]);
+  const lines={delta:meruvetFerry.channel};
+  for(const leg of ROUTES)if(['R24','F12','H69'].includes(leg.key))lines[leg.key]=leg.channel||leg.alignment;
+
+const common=`#version 300 es
+precision highp float;
+precision highp sampler2D;
+uniform vec3 eye,sun;
+uniform vec2 fwd,lens,tilt,size;
+uniform float night,mirror,time,amber,storm,rail,air;
+uniform vec4 path;
+uniform sampler2D elev,shore,atlas,grain,reflection,track,foliage;
+const vec2 world=vec2(1402.,1122.);
+float sat(float a){return clamp(a,0.,1.);}
+vec2 right(){return vec2(-fwd.y,fwd.x);}
+vec4 view(vec3 p){
+ vec3 q=p-eye;
+ q.z*=mirror;
+ float front=dot(q.xy,fwd),dist=front*tilt.x+q.z*tilt.y;
+ return vec4(dot(q.xy,right())/lens.x,(q.z*tilt.x-front*tilt.y)/lens.y,dist*1.0001-.038,dist);
+}
+float coast(vec2 p){return (128.-textureLod(shore,p/world,0.).r*255.)/7.5;}
+float heightAt(vec2 p){
+ float a=textureLod(elev,p/world,0.).r;
+ return a*a*30.+.125*clamp(coast(p),-1.,1.);
+}
+float noiseAt(vec2 p){return textureLod(grain,p/512.,0.).r;}
+vec3 horizon(){return mix(mix(vec3(.84,.882,.88),vec3(1.,.762,.52),amber),vec3(.58,.663,.698),storm);}
+vec3 mist(vec3 c,float d,vec3 ray){
+ float light=pow(max(dot(ray,sun),0.),7.);
+ vec3 haze=mix(vec3(.46,.625,.735),vec3(.76,.62,.535),amber);
+ haze=mix(haze,horizon(),.17+.69*light+.2*storm);
+ float fog=1.-exp(-d*(.0075+.018*storm)*clamp(1.-ray.z,.43,1.3));
+ return mix(mix(c,haze,fog),horizon(),smoothstep(120.,218.,d));
+}
+vec3 grade(vec3 c){
+ vec3 day=mix(c*vec3(1.02,1.,.966),vec3(dot(c,vec3(.22,.7,.08)))*.45+c*.5,storm*.77);
+ return mix(day,day*vec3(.15,.26,.46)+vec3(.012,.03,.056),night);
+}
+`;
+const quad=common+`
+out vec2 uv;
+void main(){
+ uv=vec2(gl_VertexID==1?2.:0.,gl_VertexID==2?2.:0.)*2.-1.;
+ gl_Position=vec4(uv,.999999,1.);
+}`;
+const skyFrag=common+`
+in vec2 uv;out vec4 frag;
+float bank(vec2 p){
+ vec2 bend=textureLod(grain,p*.0012,0.).gb;
+ p+=bend*10.;
+ return .49*noiseAt(p*.19)+.29*noiseAt(p*.42)+.13*noiseAt(p*1.1)+.061*noiseAt(p*2.3)+.029*noiseAt(p*5.);
+}
+void main(){
+ vec2 u=uv*lens;
+ vec3 dir=normalize(vec3(fwd*(tilt.x-u.y*tilt.y)+right()*u.x,(tilt.y+u.y*tilt.x)*mirror));
+ float h=max(0.,dir.z),l=max(dot(dir,sun),0.);
+ vec3 zenith=mix(vec3(.075,.294,.512),vec3(.12,.207,.36),amber);
+ zenith=mix(zenith,vec3(.188,.245,.304),storm);
+ vec3 col=mix(horizon(),zenith,1.-exp(-3.15*h));
+ vec3 glow=vec3(1.,.85,.54)*(.18*pow(l,5.)+.38*pow(l,55.)+.63*pow(l,380.));
+ col+=glow*(1.-storm)*(1.-night);
+ vec2 p=dir.xy/(.095+h)*9.+vec2(time*.09,0.);
+ float vapour=bank(p);
+ float thickness=smoothstep(.475-.19*storm,.686-.12*storm,vapour)*smoothstep(0.,.16,h);
+ float lit=clamp(.78+(vapour-bank(p+sun.xy*1.29))*2.3-(vapour-.49)*1.26,.05,1.);
+ vec3 cloud=mix(vec3(.43,.51,.604),vec3(1.08,1.055,1.)-vec3(.0,.22,.41)*amber,lit);
+ cloud+=glow*.65;
+ cloud*=1.-storm*.51;
+ col+=smoothstep(.99982,.99991,l)*vec3(2.,1.7,1.4)*(1.-storm)*(1.-night);
+ col=mix(col,cloud,thickness);
+ frag=vec4(grade(col),1.);
+}`;
+const landVert=common+`
+out vec3 pos;
+out vec3 slopes;
+uniform vec2 grid;
+void main(){
+ float i=float(gl_VertexID%int(grid.x+1.))/grid.x;
+ float j=float(gl_VertexID/int(grid.x+1.))/grid.y;
+ float a=(2.*i-1.)*min(3.142,atan(lens.x)+.52+abs(tilt.y)*1.7);
+ float d=.013+j*j*.93+j*j*j*235.;
+ vec2 p=eye.xy+d*(cos(a)*fwd+sin(a)*right());
+ float h=heightAt(p);
+ float crag=smoothstep(2.,9.,h)*smoothstep(2.,15.,d);
+ h+=crag*((textureLod(grain,p*.017,0.).g-.5)*1.28+(textureLod(grain,p*.075,0.).g-.5)*.58);
+ pos=vec3(p,max(0.,h));
+ vec2 e=vec2(.28,0.);
+ vec2 slope=vec2(heightAt(p+e)-heightAt(p-e),heightAt(p+e.yx)-heightAt(p-e.yx))/.56;
+ float shade=0.;
+ for(int i=0;i<6;i++){
+  float r=.77*exp2(float(i));
+  float o=heightAt(p+sun.xy*r)-h;
+  shade=max(shade,smoothstep(-.04,.19,o/r-sun.z));
+ }
+ slopes=vec3(slope,shade);
+ gl_Position=view(pos);
+}`;
+const landFrag=common+`
+in vec3 pos,slopes;
+out vec4 frag;
+const mat2 spin=mat2(.8,.6,-.6,.8);
+void main(){
+ vec2 p=pos.xy;
+ if(any(lessThan(p,vec2(0)))||any(greaterThan(p,world)))discard;
+ vec3 delta=pos-eye,ray=normalize(delta);float d=length(delta);
+ float coastDist=coast(p);
+ float water=1.-smoothstep(-.09,.06,coastDist);
+ if(mirror<0.&&coastDist<0.)discard;
+ vec4 b=texture(grain,p*.0128);
+ vec4 rough=texture(grain,spin*p*.087+b.gb*.003);
+ vec4 fine=texture(grain,p*.61);
+ float blot=texture(grain,p*.0017).g;
+ float fleck=.44*(b.r-.5)+.66*(rough.g-.5)+.37*(fine.r-.5)+.88*(blot-.5);
+ float steep=length(slopes.xy);
+ float loose=smoothstep(.22,.64,steep+fleck*.25);
+ vec4 crack=textureLod(grain,p*.0086,0.);
+ vec4 stone=textureLod(grain,spin*p*.031,0.);
+ vec3 normal=normalize(vec3(-slopes.xy+(rough.ba-.5)*.34+(fine.ba-.5)*.22+(.13+loose*.74)*((crack.ba-.5)+(stone.ba-.5)*.71),1.));
+ vec3 source=texture(atlas,p/world).rgb;
+ float fertility=smoothstep(-.09,.085,source.g-source.r+.055*(blot-.5));
+ float dry=smoothstep(790.,975.,p.y)*(1.-smoothstep(300.,570.,p.x));
+ vec3 earth=mix(vec3(.55,.434,.257),vec3(.212,.298,.135),fertility);
+ earth=mix(earth,vec3(.62,.46,.281),dry);
+ earth=mix(earth,source,.27);
+ earth*=.69+.53*blot;
+ float grove=(1.-smoothstep(4.,9.,pos.z))*smoothstep(.8,2.3,coastDist)*smoothstep(6.,32.,d)*smoothstep(.31,.655,crack.g+.23*blot-.1);
+ earth=mix(earth,vec3(.076,.19,.128)+stone.g*.109,grove*.95);
+ vec3 bare=mix(vec3(.217,.221,.225),vec3(.55,.505,.439),smoothstep(.15,.89,b.g+rough.g*.37));
+ bare*=.57+.53*crack.g+.38*stone.g;
+ earth=mix(earth,bare,loose);
+ earth=mix(earth,vec3(.592,.526,.385),1.-smoothstep(.16,.98,coastDist+fleck*.24));
+ float snow=smoothstep(6.8,11.2,pos.z+fleck*3.-loose*4.+blot*2.+crack.g*3.-1.3);
+ earth=mix(earth,vec3(.88,.933,.98),snow);
+ earth+=fleck*(.245-.14*snow)+.104*(stone.g-.5);
+ earth+=vec3(.084)*(texture(grain,p*2.23).r-.5);
+ vec2 tc=(p-path.xy)*path.z+.5;
+ vec4 trackData=textureLod(track,tc,clamp(log2(.32*d),0.,4.));
+ if(all(lessThan(abs(tc-.5),vec2(.498)))&&path.w>.5){
+  float bed=trackData.r;
+  vec3 dirt=vec3(.508,.391,.267)+fleck*.26+.14*(fine.g-.5)+.16*(texture(grain,p*2.63).r-.5);
+  dirt*=1.-.42*trackData.g;
+  if(rail>.5){
+   dirt=mix(vec3(.315,.303,.28)+fleck*.36,vec3(.225,.154,.114)+fleck*.14,trackData.b);
+   dirt=mix(dirt,vec3(.215,.215,.219),trackData.g);
+  }
+  earth=mix(earth,dirt,smoothstep(.09,.91,bed+fleck*.48));
+  earth+=.12*(textureLod(grain,p*1.7,max(0.,log2(d*.86))).r-.5)*sat(1.-d/8.);
+ }
+ float undergrowth=(1.-trackData.a)*(1.-smoothstep(.33,.48,max(abs(tc.x-.5),abs(tc.y-.5))));
+ float shadow=max(slopes.z,undergrowth*1.6);
+ earth*=1.-undergrowth*.31;
+ float direct=max(0.,dot(normal,sun))*(1.-.8*shadow);
+ vec3 warm=mix(vec3(.99,.944,.822),vec3(1.34,.831,.502),amber);
+ vec3 lit=earth*(vec3(.422,.536,.671)+warm*(direct*1.14))*(1.-storm*.24);
+ lit+=snow*vec3(.08,.102,.156)*(1.-direct);
+ if(water>.0&&mirror>0.){
+  vec2 st=vec2(p.x,p.y*1.67);
+  vec2 rip=(texture(grain,st*.061+vec2(.012,.01)*time).ba-.5)*.96+
+           (texture(grain,st*.023-vec2(.005,.008)*time).gb-.5)*1.2+
+           (texture(grain,st*.24+vec2(.04,.02)*time).ba-.5)*.4;
+  float fresnel=pow(1.-sat(-ray.z),3.);
+  vec2 offset=rip*vec2(.031,.084)/(1.+.045*d);
+  vec3 ref=texture(reflection,gl_FragCoord.xy/size+offset).rgb;
+  vec3 sea=mix(vec3(.025,.173,.214),vec3(.083,.418,.39),exp(-.32*abs(coastDist)));
+  sea*=.87+.33*blot+.28*rip.x;
+  float glint=max(0.,dot(reflect(ray,normalize(vec3(rip*.19,1.))),sun));
+  sea=mix(sea,ref,.21+.58*fresnel);
+  sea+=vec3(1.,.86,.55)*pow(glint,194.)*2.6*(1.-storm);
+  sea+=vec3(.35)*smoothstep(-.43,0.,coastDist)*smoothstep(.32,.69,b.r+rip.x);
+  lit=mix(lit,sea,water);
+ }
+ frag=vec4(grade(mist(lit,d,ray)),1.);
+}`;
+const treeVert=common+`
+layout(location=0) in vec4 instance;
+out vec2 uv;
+out vec3 tint;
+out float fog;
+void main(){
+ vec2 corner=vec2(gl_VertexID%2,gl_VertexID/2);
+ vec2 p=instance.xy;
+ float h=instance.z,id=instance.w;
+ float dist=length(eye.xy-p);
+ h*=smoothstep(.05,.33,dist);
+ vec2 v=normalize(vec2(eye.y-p.y,p.x-eye.x))*(corner.x-.5)*h*(id>=2.?1.48:.89);
+ vec3 worldPos=vec3(p+v,heightAt(p)+h*(corner.y-.082));
+ gl_Position=view(worldPos);
+ uv=vec2((corner.x+floor(id))/4.,1.-corner.y);
+ float sunward=dot(vec3(right()*(corner.x-.5)*1.6,.44),sun);
+ tint=(.62+fract(id)*.5)*mix(vec3(.52,.645,.747),vec3(1.23,1.13,.85),sat(.52+sunward*.65))*(1.-storm*.27);
+ fog=dist;
+}`;
+const treeFrag=common+`
+in vec2 uv;in vec3 tint;in float fog;out vec4 frag;
+void main(){
+ vec4 c=texture(foliage,uv);
+ if(c.a<.42)discard;c.rgb/=max(.41,c.a);
+ frag=vec4(grade(mist(c.rgb*tint,fog,vec3(fwd,0.))),1.);
+}`;
+
+// The deck uses local starboard, forward and height axes. Railway vertices
+// are built in map space along the sampled centre line of the service.
+function fittings(){
+ let data=[];
+ function face(a,b,c,d,col,k=1){
+  for(const p of [a,b,c,a,c,d])data.push(...p,...col.map(v=>v*k))
+ }
+ function beam(start,end,w,h,color){
+  let [x,y,z]=start,[u,v,t]=end;
+  let a=Math.atan2(v-y,u-x),l=-Math.sin(a)*w*.5,r=Math.cos(a)*w*.5;
+  if(x===u&&y===v){
+   let bottom=z,upper=t;z=t=bottom;y-=w*.5;v+=w*.5;h=upper-bottom;l=-w*.5;r=0
+  }
+  let A=[x-l,y-r,z],B=[u-l,v-r,t],C=[u+l,v+r,t],D=[x+l,y+r,z];
+  let [E,F,G,I]=[A,B,C,D].map(([x,y,z])=>[x,y,z+h]);
+  face(E,F,G,I,color,1.22);face(A,B,F,E,color,.7);face(B,C,G,F,color,.68);face(C,D,I,G,color,.86);face(D,A,E,I,color,.61);face(D,C,B,A,color,.49)
+ }
+ const iron=[.182,.23,.253],oak=[.43,.265,.138],brass=[.84,.616,.274];
+ function boat(){
+  data=[];
+  for(let i=0;i<37;i++){
+   let y=-.95+i*.043;
+   let tone=.82+Math.sin(i*124.56)*.08;
+   beam([-.34,y,.052],[.34,y,.052],.042,.014,oak.map(c=>c*tone))
+  }
+  // One continuous rail around the forward passenger deck.
+  let edge=[[-.336,-.965],[-.336,-.69],[-.336,-.35],[-.336,0],[-.336,.31],[-.336,.613],[0,.613],[.336,.613],[.336,.31],[.336,0],[.336,-.35],[.336,-.69],[.336,-.965],[0,-.965],[-.336,-.965]];
+  for(let i=1;i<edge.length;i++){
+   let a=edge[i-1],b=edge[i];
+   beam([...a,.06],[...b,.06],.024,.028,iron);
+   beam([...a,.06],[...a,.179],.013,.01,iron);
+   beam([...a,.063],[...a,.082],.023,.01,brass);
+   beam([...a,.125],[...b,.125],.006,.006,iron);
+   beam([...a,.165],[...b,.165],.018,.009,iron);
+   beam([...a,.174],[...b,.174],.022,.008,oak);
+   beam([...a,.172],[...a,.183],.024,.01,brass)
+  }
+  return new Float32Array(data)
+ }
+ function railway(samples){
+  // Use one local grade across the sleepers, even on a side slope.
+  // Smooth short changes in the survey before laying the two rails.
+  samples=samples.map(([x,y,a],i)=>{
+   let sum=0,w=0;
+   for(let k=-7;k<=7;k++){
+    const [u,v]=samples[clamp(i+k,0,samples.length-1)],weight=8-Math.abs(k);
+    sum+=terrain(u,v)*weight;w+=weight;
+   }
+   return [x,y,a,Math.max(terrain(x,y),sum/w)]
+  });
+  data=[];
+  function railPoint([x,y,a,h],s,z){
+   let u=x+Math.cos(a)*s,v=y+Math.sin(a)*s;
+   return [u,v,h+z+.016]
+  }
+  for(let i=1;i<samples.length;i++){
+   let a=samples[i-1],b=samples[i];
+   for(let offset of [-.177,0,.177])
+    beam(railPoint(a,offset,-.12),railPoint(b,offset,-.12),.18,.13,[.239,.225,.20]);
+   if(i%3===0)beam(railPoint(b,-.29,.009),railPoint(b,.29,.009),.077,.022,[.24,.164,.113]);
+   for(let s of [-.185,.185]){
+    beam(railPoint(a,s,.01),railPoint(b,s,.01),.024,.038,iron);
+    beam(railPoint(a,s,.048),railPoint(b,s,.048),.033,.012,[.458,.48,.497])
+   }
+  }
+  return new Float32Array(data)
+ }
+ return {boat,railway}
+}
+const fittingVert=common+`
+layout(location=0) in vec3 point;
+layout(location=1) in vec3 albedo;
+out vec3 color;out vec3 localPos;
+uniform vec2 course;
+void main(){
+ localPos=point;vec3 p=point;
+ if(rail<.5){
+  p.xy=eye.xy+point.y*course+point.x*vec2(-course.y,course.x);
+  p.z+=eye.z-.27;
+ }
+ gl_Position=view(p);color=albedo*(1.-storm*.38)*vec3(1.,1.-amber*.16,1.-amber*.32);
+}`;
+const fittingFrag=common+`
+in vec3 color;in vec3 localPos;
+out vec4 frag;
+void main(){
+ vec2 uv=localPos.xy*vec2(.21,1.9)+localPos.z*.61;
+ vec4 grainA=texture(grain,uv);
+ float wood=step(color.g*1.22,color.r);
+ vec3 c=color*(.82+.3*grainA.g+.16*grainA.r);
+ c*=1.+wood*(.08*sin(uv.y*334.+grainA.g*15.)-.05);
+ if(rail>.5)c=mist(c,length(localPos-eye),normalize(localPos-eye));
+ frag=vec4(grade(c),1.);
+}
+`;
+
+const $=s=>document.getElementById(s),W=1402,H=1122,PI=Math.PI,rad=PI/180;
+const clamp=(a,b=0,c=1)=>Math.max(b,Math.min(c,a)),mix=(a,b,f)=>a+(b-a)*f;
+const noiseSeed=n=>()=>((n=Math.imul(n,1664525)+1013904223>>>0)/4294967296);
+function noiseMap(){
+ const rand=noiseSeed(826),arr=new Uint8Array(512*512*4);
+ const fields=[8,16,32,64,128,256,512].map(n=>Float32Array.from({length:n*n},rand));
+ function noise(x,y,n,G){
+  x*=n/512;y*=n/512;
+  let ix=Math.floor(x),iy=Math.floor(y),jx=(ix+1)%n,jy=(iy+1)%n;
+  let a=x-ix,b=y-iy;a=a*a*(3-2*a);b=b*b*(3-2*b);
+  return mix(mix(G[ix+iy*n],G[jx+iy*n],a),mix(G[ix+jy*n],G[jx+jy*n],a),b)
+ }
+ for(let i=0;i<512**2;i++){
+  let q=0;for(let j=0;j<7;j++)q+=noise(i%512,i>>9,8<<j,fields[j])*(.408*.61**j);
+  arr[i*4]=fields[6][i]*255;arr[i*4+1]=clamp(.5+1.33*(q-.5))*255;
+ }
+ for(let i=0;i<512**2;i++){
+  for(let j=0;j<2;j++){
+   const off=j?512:1;
+   arr[i*4+2+j]=clamp(128+(arr[((i+off)&262143)*4+1]-arr[((i-off)&262143)*4+1])*5,0,255)
+  }
+ }
+ return arr
+}
+// Branches, needles and grass are generated at startup, then shared by all stands.
+function plants(){
+ const c=document.createElement('canvas');c.width=2048;c.height=512;
+ const g=c.getContext('2d'),rand=noiseSeed(1429);
+ function line(x,y,u,v,w,color){
+  g.strokeStyle=color;g.lineWidth=w;g.beginPath();g.moveTo(x,y);g.lineTo(u,v);g.stroke()
+ }
+ for(let n=0;n<2;n++){
+  const x0=n*512+256;
+  line(x0,488,x0,34,4,'#473c2a');line(x0,483,x0,274,9,'#483a27');
+  // Vary depth, whorl length and droop independently on each side.
+  for(let j=0;j<148;j++){
+   let f=1-j/148,y=22+f*(n?366:422)+rand()*17;
+   let a=j*2.4,side=Math.cos(a),len=(.48+.52*rand())*(10+Math.pow(f,.79)*(n?116:168));
+   let dx=side*len,dy=(.07+.35*rand())*len;
+   let l=13+rand()*11+9*(1-f)+Math.sin(a)*4;
+   let hue=n?124:92;
+   line(x0,y,x0+dx,y+dy,1.6,'#23261c');
+   for(let k=0;k<27;k++){
+    const t=k/27,u=x0+dx*t,v=y+dy*(t+.22*Math.sin(t*PI));
+    const reach=(1.42-t)*(9+14*f)*(.45+.77*rand());
+    let sx=u+Math.sign(dx)*reach*.43+(rand()-.5)*reach,sy=v+reach*(rand()-.52);
+    line(u,v,sx,sy,2,'hsl('+hue+',26%,'+l+'%)');
+    for(let r=0;r<8;r++){
+     const x=mix(u,sx,rand()),z=mix(v,sy,rand()),h=(rand()-.57)*reach;
+     line(x,z,x+(rand()-.41)*12,z+h,1.35,'hsl('+(hue+rand()*14)+',31%,'+(l+(h<0?6:-6)+rand()*6)+'%)')
+    }
+   }
+  }
+ }
+ for(let i=0;i<119;i++){
+  let x=1280+(rand()-.5)*318,y=54+rand()*380;
+  const g2=g.createLinearGradient(0,470,0,y);
+  g2.addColorStop(0,'#27331b');g2.addColorStop(1,'hsl('+(55+rand()*37)+',37%,'+(35+rand()*32)+'%)');
+  g.fillStyle=g2;g.beginPath();g.moveTo(x,506);
+  const end=x+(x-1280)*.44+rand()*48-24;
+  g.quadraticCurveTo(x,(440+y)/2,end,y);g.quadraticCurveTo(x+6,(440+y)/2,x+6,506);g.fill()
+ }
+ for(let i=0;i<20;i++){
+  g.fillStyle='hsl(38,8%,'+(22+rand()*26)+'%)';let x=1792+(rand()-.5)*242;
+  g.beginPath();g.ellipse(x,386+rand()*87,55+rand()*61,66+rand()*86,rand(),0,PI*2);g.fill()
+ }
+ return c
+}
+let heights,banks,photo;
+function field(data,w,x,y){
+ x=clamp(x-.5,0,w-1.001);y=clamp(y-.5,0,data.length/w-1.001);
+ const i=Math.floor(x)+w*Math.floor(y);
+ return mix(mix(data[i],data[i+1],x%1),mix(data[i+w],data[i+w+1],x%1),y%1)
+}
+const coast=(x,y)=>(128-field(banks,W,x,y))/7.5;
+const terrain=(x,y)=>30*(field(heights,W*2,x*2,y*2)/255)**2+.125*clamp(coast(x,y),-1,1);
+async function loadWorld(){
+ heights=ReliefMap.survey;banks=shoreGrid;
+ photo=new Image();photo.src=satelliteImageURL;await photo.decode();
+}
+function engine(){
+ const canvas=$('world');
+ const gl=canvas.getContext('webgl2',{antialias:false,alpha:false,powerPreference:'high-performance'});
+ if(!gl)throw Error('Enable WebGL 2 in your browser to explore the terrain.');
+ function shader(t,s){
+  let sh=gl.createShader(t);gl.shaderSource(sh,s);gl.compileShader(sh);
+  if(!gl.getShaderParameter(sh,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(sh));
+  return sh
+ }
+ function program(v,f){
+  let p=gl.createProgram();
+  gl.attachShader(p,shader(gl.VERTEX_SHADER,v));gl.attachShader(p,shader(gl.FRAGMENT_SHADER,f));gl.linkProgram(p);
+  if(!gl.getProgramParameter(p,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(p));
+  gl.useProgram(p);
+  ['elev','shore','atlas','grain','reflection','track','foliage'].forEach((name,i)=>gl.uniform1i(gl.getUniformLocation(p,name),i));
+  let loc={};for(let key of ['eye','fwd','tilt','sun','time','size','lens','mirror','night','amber','storm','grid','path','rail','air','course'])loc[key]=gl.getUniformLocation(p,key);
+  return {p,loc}
+ }
+ let sky=program(quad,skyFrag),land=program(landVert,landFrag),trees=program(treeVert,treeFrag);
+ const rig=program(fittingVert,fittingFrag),parts=fittings();
+ function hardware(verts){
+  const vao=gl.createVertexArray();
+  const buffer=gl.createBuffer();gl.bindVertexArray(vao);gl.bindBuffer(gl.ARRAY_BUFFER,buffer);
+  gl.bufferData(gl.ARRAY_BUFFER,verts,gl.STATIC_DRAW);
+  for(let i=0;i<2;i++){
+   gl.enableVertexAttribArray(i);gl.vertexAttribPointer(i,3,gl.FLOAT,false,24,12*i)
+  }
+  gl.bindVertexArray(null);
+  return {vao,buffer,n:verts.length/6}
+ }
+ const boat=hardware(parts.boat());
+ let railway;
+ // Reuse the train buffers across railway legs and build only the visible stretch.
+ function tracks(route,x,y){
+  const near=route.samples.filter(([u,v])=>Math.abs(u-x)<55&&Math.abs(v-y)<55);
+  const verts=parts.railway(near);
+  if(!railway)railway=hardware(verts);
+  else{
+   gl.bindBuffer(gl.ARRAY_BUFFER,railway.buffer);
+   gl.bufferData(gl.ARRAY_BUFFER,verts,gl.DYNAMIC_DRAW);
+   railway.n=verts.length/6
+  }
+ }
+ const tex=Array.from({length:7},()=>gl.createTexture());
+ const bind=i=>{gl.activeTexture(gl.TEXTURE0+i);gl.bindTexture(gl.TEXTURE_2D,tex[i])};
+ const T=gl.TEXTURE_2D;
+ gl.pixelStorei(gl.UNPACK_ALIGNMENT,1);
+ function upload(i,data,w,h){
+  bind(i);
+  gl.texParameteri(T,gl.TEXTURE_WRAP_S,i===3?gl.REPEAT:gl.CLAMP_TO_EDGE);
+  gl.texParameteri(T,gl.TEXTURE_WRAP_T,i===3?gl.REPEAT:gl.CLAMP_TO_EDGE);
+  gl.texParameteri(T,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
+  gl.texParameteri(T,gl.TEXTURE_MIN_FILTER,i===4?gl.LINEAR:gl.LINEAR_MIPMAP_LINEAR);
+  const single=i<=1;
+  if(w)gl.texImage2D(T,0,single?gl.R8:gl.RGBA8,w,h,0,single?gl.RED:gl.RGBA,gl.UNSIGNED_BYTE,data);
+  else gl.texImage2D(T,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,data);
+  if(i!==4)gl.generateMipmap(T)
+ }
+ upload(0,heights,W*2,H*2);upload(1,banks,W,H);upload(2,photo);upload(3,noiseMap(),512,512);gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL,true);upload(6,plants());gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL,false);
+ const fb=gl.createFramebuffer(),depth=gl.createRenderbuffer();
+ let w,h,rw,rh;
+ const info=gl.getExtension('WEBGL_debug_renderer_info');
+ const soft=info&&/SwiftShader|llvmpipe|software/i.test(gl.getParameter(info.UNMASKED_RENDERER_WEBGL));
+ let moving=false,fence=null;
+ function available(){
+  if(!fence)return true;
+  if(gl.clientWaitSync(fence,0,0)===gl.TIMEOUT_EXPIRED)return false;
+  gl.deleteSync(fence);fence=null;return true
+ }
+ function resize(){
+  const scale=Math.min(devicePixelRatio,Math.sqrt((moving?224000:1680000)/window.innerWidth/window.innerHeight));
+  w=canvas.width=Math.round(window.innerWidth*scale);h=canvas.height=Math.round(window.innerHeight*scale);
+  rw=Math.ceil(w*.42);rh=Math.ceil(h*.42);upload(4,null,rw,rh);
+  gl.bindFramebuffer(gl.FRAMEBUFFER,fb);gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,T,tex[4],0);
+  gl.bindRenderbuffer(gl.RENDERBUFFER,depth);gl.renderbufferStorage(gl.RENDERBUFFER,gl.DEPTH_COMPONENT16,rw,rh);
+  gl.framebufferRenderbuffer(gl.FRAMEBUFFER,gl.DEPTH_ATTACHMENT,gl.RENDERBUFFER,depth);
+  gl.bindFramebuffer(gl.FRAMEBUFFER,null)
+ }
+ resize();
+ let cols=soft?174:392,rows=soft?124:254,idx=[];
+ for(let i=0;i<rows;i++)for(let j=0;j<cols;j++){
+  let a=i*(cols+1)+j,b=a+cols+1;idx.push(a,b,a+1,b,b+1,a+1)
+ }
+ const grid=gl.createVertexArray();
+ gl.bindVertexArray(grid);gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,gl.createBuffer());
+ gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,new Uint32Array(idx),gl.STATIC_DRAW);
+ let flora=gl.createVertexArray(),instances=gl.createBuffer(),count=0;
+ gl.bindVertexArray(flora);gl.bindBuffer(gl.ARRAY_BUFFER,instances);
+ gl.enableVertexAttribArray(0);gl.vertexAttribPointer(0,4,gl.FLOAT,false,0,0);gl.vertexAttribDivisor(0,1);
+ gl.bindVertexArray(null);
+ const trail=document.createElement('canvas');trail.width=trail.height=1536;
+ let focus=[0,0,1/64,0],last=null;
+ const shadow=document.createElement('canvas');shadow.width=shadow.height=64;
+ const sg=shadow.getContext('2d'),blur=sg.createRadialGradient(32,32,0,32,32,32);
+ blur.addColorStop(0,'#000d');blur.addColorStop(.55,'#0008');blur.addColorStop(1,'#0000');sg.fillStyle=blur;sg.fillRect(0,0,64,64);
+ function plant(x,y,route,skyMode){
+  if(last&&last[2]===route&&last[3]===skyMode[0]&&Math.hypot(last[0]-x,last[1]-y)<9)return;
+  last=[x,y,route,skyMode[0]];
+  if(route.kind==="train")tracks(route,x,y);
+  let g=trail.getContext('2d',{willReadFrequently:true}),road=['ride','train'].includes(route.kind);
+  focus=[Math.round(x),Math.round(y),1/64,+road];
+  g.setTransform(1,0,0,1,0,0);g.fillStyle='black';g.fillRect(0,0,1536,1536);
+  if(road){
+   g.translate(768,768);g.scale(24,24);g.translate(-focus[0],-focus[1]);g.lineCap='round';g.lineJoin='round';
+   let rail=route.kind==='train';
+   const line=(offset,width,color)=>{
+    g.beginPath();
+    for(const [px,py,a] of route.samples)g.lineTo(px+Math.cos(a)*offset,py+Math.sin(a)*offset);
+    g.strokeStyle=color;g.lineWidth=width;g.stroke()
+   };
+   line(0,.81,'#7f0000');line(0,.71,'#ff0000');
+   if(rail){g.setLineDash([.07,.102]);line(0,.584,'#ff00ff');g.setLineDash([])}
+   for(let side of [-1,1])line(side*.185,rail?.041:.09,rail?'#ffff00':'#ff8900');
+  }
+
+  let mask=road?g.getImageData(0,0,1536,1536).data:null;
+  const result=[];
+  const az=skyMode[0]*rad;
+  g.setTransform(24,0,0,24,768-focus[0]*24,768-focus[1]*24);
+  g.globalCompositeOperation='destination-out';
+  function stamp(px,py,h,tree){
+   if(Math.abs(px-focus[0])>31||Math.abs(py-focus[1])>31)return;
+   g.save();g.translate(px,py);
+   const width=h*(tree?.71:1.56),len=h*(tree?1.85:1.53);
+   g.rotate(az);g.globalAlpha=tree?.69:.56;
+   g.drawImage(shadow,-width*.5,-width*.45,width,len);
+   g.restore()
+  }
+  if(route.kind!=='air')
+  for(let iy=Math.floor(y)-39;iy<=y+39;iy++)for(let ix=Math.floor(x)-39;ix<=x+39;ix++){
+   if(coast(ix+.5,iy+.5)<-.95)continue;
+   const dist=Math.hypot(ix-x,iy-y);if(dist>39)continue;
+   const rand=noiseSeed((Math.imul(ix,19735321)^Math.imul(iy,67867979))>>>0);
+   rand();
+   let cluster=Math.sin(ix*.51+Math.cos(iy*.82))+Math.cos(iy*.57+ix*.31);
+   for(let j=0;j<(dist<14?9:2);j++){
+    let px=ix+rand(),py=iy+rand(),a=rand(),b=rand(),k=rand(),c=coast(px,py);
+    if(c<.1||px<0||px>W||py<0||py>H)continue;
+    let z=terrain(px,py);
+    let u=Math.floor((px-focus[0])*24)+768,v=Math.floor((py-focus[1])*24)+768;
+    if(road&&u>=0&&u<1536&&v>=0&&v<1536&&mask[(v*1536+u)*4]>32)continue;
+    if(j<2){
+     if(z>8.7||c<.84||a>.37+.28*cluster||py>825&&px<460)continue;
+     let ht=(.39+1.08*b)*clamp((39-dist)/11);
+     stamp(px,py,ht,true);result.push(px,py,ht,j+k)
+    }else if(z<9){
+     let ht=(.021+.083*a)*clamp((14-dist)/4);
+     stamp(px,py,ht,false);result.push(px,py,ht,b>.925?3+k:2+k)
+    }
+   }
+  }
+  g.globalCompositeOperation="source-over";upload(5,trail);
+  gl.bindBuffer(gl.ARRAY_BUFFER,instances);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(result),gl.DYNAMIC_DRAW);count=result.length/4
+ }
+ function draw(cam,route,skyMode,t,aboard,busy){
+  if(soft&&moving!==busy){moving=busy;resize()}
+  const {x,y,z,yaw,pitch}=cam;
+  plant(x,y,route,skyMode);
+  const fy=clamp(.865*h/w,.485,.85)*cam.zoom;
+  function scene(m){
+   gl.viewport(0,0,m>0?w:rw,m>0?h:rh);
+   gl.clearColor(.52,.68,.79,1);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
+   const use=({p,loc:l})=>{
+    gl.useProgram(p);gl.uniform3f(l.eye,x,y,z);gl.uniform2f(l.fwd,Math.sin(yaw),-Math.cos(yaw));
+    gl.uniform2f(l.tilt,Math.cos(pitch),Math.sin(pitch));gl.uniform2f(l.lens,fy*w/h,fy);
+    gl.uniform2f(l.size,w,h);gl.uniform2f(l.grid,cols,rows);
+    gl.uniform1f(l.mirror,m);gl.uniform1f(l.time,t);
+    let [a,e,warm,gloom]=skyMode;
+    gl.uniform3f(l.sun,Math.sin(a*rad)*Math.cos(e*rad),-Math.cos(a*rad)*Math.cos(e*rad),Math.sin(e*rad));
+    gl.uniform1f(l.night,skyMode[4]||0);gl.uniform1f(l.amber,warm);gl.uniform1f(l.storm,gloom);
+    gl.uniform4fv(l.path,focus);gl.uniform1f(l.rail,+(route.kind==='train'));
+   };
+   gl.disable(gl.DEPTH_TEST);gl.bindVertexArray(null);
+   use(sky);gl.drawArrays(gl.TRIANGLES,0,3);gl.enable(gl.DEPTH_TEST);
+   use(land);gl.bindVertexArray(grid);gl.drawElements(gl.TRIANGLES,idx.length,gl.UNSIGNED_INT,0);
+   if(m>0&&(route.kind==='train'||(aboard&&route.kind==='ferry'))){
+    let obj=route.kind==='train'?railway:boat;
+    use(rig);gl.uniform2f(rig.loc.course,Math.sin(cam.course),-Math.cos(cam.course));
+    gl.bindVertexArray(obj.vao);gl.drawArrays(gl.TRIANGLES,0,obj.n)
+   }
+   if(count){use(trees);gl.bindVertexArray(flora);gl.drawArraysInstanced(gl.TRIANGLE_STRIP,0,4,count)}
+  }
+  gl.bindFramebuffer(gl.FRAMEBUFFER,fb);gl.activeTexture(gl.TEXTURE4);gl.bindTexture(T,null);
+  if(!moving||route.kind==="ferry"||coast(x,y)<9)scene(-1);
+  gl.bindFramebuffer(gl.FRAMEBUFFER,null);bind(4);scene(1);fence=gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE,0);gl.flush()
+ }
+ return {draw,resize,soft,available,release(){gl.getExtension('WEBGL_lose_context')?.loseContext()}}
+}
+
+const routes=[
+ {title:'Orsavel Highlands',area:'The lake trail',label:'West along the ridge',kind:'ride',start:.13,points:[[276,197],[270,195],[265,196],[261,197],[257,199],[252,201.5],[247,201],[240,200],[231,197],[224,198],[217,201],[213,207]]},
+ {title:'Meruvet Delta',area:'Meruvet • Eshevar',label:'East through the reeds',kind:'ferry',start:.178,points:lines.delta.slice(22,89)},
+ {title:'Drevik Pass',area:'Braskovar • Drevik',label:'North to Drevik',kind:'train',start:.41,points:lines.R24.slice(4,36)},
+ {title:'Keldrava Heights',area:'Above the northern lakes',label:'Over the snow line',kind:'air',start:.22,points:[[360,228],[325,217],[295,191],[245,173],[211,162],[166,160],[110,143]]},
+ {title:'Braskovar Sound',area:'Tavrenik • Braskovar',label:'Across the sound',kind:'ferry',start:.18,points:lines.F12.slice(1,-1)},
+ {title:'Torveska Road',area:'Drevik • Torveska',label:'Through the foothills',kind:'ride',start:.44,points:lines.H69.slice(36,74)}
+];
+const modes={ride:'Horseback',train:'Railway',air:'Zeppelin',ferry:'Ferry',free:'Free look'};
+const lights={'Local sky':[166,52,0,0],'Morning':[121,24,.28,0],'High sun':[166,52,0,0],'Sunset':[279,8,.97,0],'Overcast':[224,36,0,.95]};
+let route,index=0,distance=0,cam={x:0,y:0,z:0,yaw:0,pitch:0,zoom:1},playing=false,looking=0,skyMode='Morning',chart=false,renderer,drag,last=0,dirty=true,elapsed=0,held=new Set(),free=false;
+const nearest=(x,y)=>ports.reduce((a,b)=>Math.hypot(b[1]-x,b[2]-y)<Math.hypot(a[1]-x,a[2]-y)?b:a)[0];
+function prepare(r){
+ const points=r.points;
+ let fine=[];
+ for(let i=1;i<points.length;i++){
+  const a=points[i-2]||points[i-1],b=points[i-1],c=points[i],d=points[i+1]||c;
+  const spacing=r.live&&r.kind!=='train'?2:14;
+  const n=Math.ceil(Math.hypot(c[0]-b[0],c[1]-b[1])*spacing);
+  for(let j=0;j<n;j++){
+   let t=j/n;
+   fine.push(r.live?[mix(b[0],c[0],t),mix(b[1],c[1],t)]:[0,1].map(k=>b[k]+.5*t*(c[k]-a[k]+t*(2*a[k]-5*b[k]+4*c[k]-d[k]+t*(3*b[k]-a[k]-3*c[k]+d[k])))))
+  }
+ }
+ fine.push(points.at(-1));
+ let len=0;
+ r.samples=fine.map(([x,y],i)=>{
+  let [xa,ya]=fine[Math.max(0,i-6)],[xb,yb]=fine[Math.min(fine.length-1,i+6)];
+  if(i)len+=Math.hypot(x-fine[i-1][0],y-fine[i-1][1]);
+  return [x,y,Math.atan2(xb-xa,ya-yb),len]
+ });
+ r.len=len
+}
+function along(s){
+ const pts=route.samples;
+ let lo=0,hi=pts.length-1;
+ while(hi-lo>1){let m=(hi+lo)>>1;if(pts[m][3]<s)lo=m;else hi=m}
+ const a=pts[lo],b=pts[hi],f=clamp((s-a[3])/(b[3]-a[3]||1));
+ return [mix(a[0],b[0],f),mix(a[1],b[1],f)]
+}
+function follow(){
+ let [x,y]=along(distance),[ax,ay]=along(distance-.5),[bx,by]=along(distance+1.1);
+ cam.x=x;cam.y=y;
+ // Use a short forward sightline at bends to avoid snapping to each waypoint.
+ let [u,v]=along(distance-1.1),[p,q]=along(distance+1.65);
+ cam.course=Math.atan2(.5*(bx-ax)+.5*(p-u),.5*(ay-by)+.5*(v-q));cam.yaw=cam.course+looking;
+ let surface=Math.max(0,terrain(x,y));
+ if(route.kind==='ride'||route.kind==='train'){
+  const f=along(distance+.24),b=along(distance-.24);
+  surface=Math.max(surface-.025,.56*surface+.22*(terrain(...f)+terrain(...b)));
+ }
+ cam.z=route.kind==='air'?21+surface*.22:surface+({train:.39,ferry:.27,ride:.205}[route.kind]);
+ if(playing)cam.z+=Math.sin(elapsed*(route.kind==='ride'?6:2))*.007;
+ $('progress').value=distance/route.len;
+ $('progress').style.setProperty('--at',(distance/route.len*100)+'%');dirty=true
+}
+function play(active){
+ dirty=true;
+ playing=active;$('play').textContent=active?'Pause':free?'Return to route':distance>=route.len?'Replay':'Travel';
+ $('play').classList.toggle('playing',active)
+}
+function choose(i){
+ if(trip)return;
+ if(chart)toggleMap();
+ if(!touring)light('Morning');
+ touring=true;document.body.classList.add('tour');
+ $('play').classList.remove('playing');
+ index=(i+routes.length)%routes.length;route=routes[index];
+ distance=route.len*route.start;looking=0;free=false;cam.zoom=1;cam.pitch=route.kind==='air'?-.39:route.kind==='ferry'?-.005:-.025;
+ $('region').textContent=route.area;$('place').textContent=route.title;$('mode').textContent=modes[route.kind];$('destination').textContent=route.label;
+ follow();play(false);closeMenus();if(chart)toggleMap();
+}
+function explore(x,y){
+ if(trip)return;
+ if(!free){free=true;play(false);if(!touring)label('play','Return to merchant')}
+ cam.x=clamp(x,.3,W-.3);cam.y=clamp(y,.3,H-.3);
+ cam.z=Math.max(0,terrain(cam.x,cam.y))+.205;
+ $('region').textContent='Sareth Strait';$('place').textContent='Near '+nearest(x,y);
+ $('mode').textContent='Free exploration';$('destination').textContent=coast(x,y)<0?'On the water':'On land';
+ dirty=true
+}
+function togglePlay(){
+ if(chart)return;
+ if(free){choose(index);return}
+ if(distance>=route.len)distance=0;
+ play(!playing);dirty=true
+}
+function mapView(){
+ const c=$('plate'),g=c.getContext('2d');
+ c.width=W;c.height=H;g.drawImage(photo,0,0,W,H);g.fillStyle='#04262d48';g.fillRect(0,0,W,H);
+ g.lineCap='round';g.lineJoin='round';
+ for(let r of routes){
+  g.beginPath();for(let [x,y] of r.samples)g.lineTo(x,y);
+  g.strokeStyle=r===route?'#ffdf86':'#fff5';g.lineWidth=r===route?6:3;g.stroke()
+ }
+ const scale=Math.min(2.95,W/c.getBoundingClientRect().width);
+ g.textAlign='center';g.fillStyle='#fff1d1';g.strokeStyle='#092126';g.lineWidth=4;g.font='bold '+Math.round(scale*14)+'px Georgia';
+ for(let [name,x,y] of ports){
+  if(!['Sarnvik','Drevik','Torveska','Braskovar','Vardek','Ryskel','Meruvet','Urdavel','Karzefan','Neshavur','Selkavun','Veyrath','Eshkerys','Hazrevet','Darshem','Theskarra','Ostrasker','Karnfell','Skelvar','Neravos','Mirket','Eshevar'].includes(name))continue;
+  if(scale>1.8&&['Torveska','Braskovar','Karnfell'].includes(name))continue;
+  g.strokeText(name,x,y-9);g.fillText(name,x,y-9);g.beginPath();g.arc(x,y,4,0,PI*2);g.stroke();g.fill()
+ }
+ g.translate(cam.x,cam.y);g.rotate(cam.yaw);g.scale(scale,scale);g.lineWidth=2;
+ g.fillStyle='#ffdc89';g.beginPath();g.moveTo(0,-18);g.lineTo(10,11);g.lineTo(0,6);g.lineTo(-10,11);g.closePath();g.stroke();g.fill()
+}
+function toggleMap(){
+ if(trip)return;
+ held.clear();chart=!chart;document.body.classList.toggle('chart',chart);document.body.classList.remove('hide');closeMenus();play(false);
+ if(!touring)label('play',free?'Return to merchant':'Scenic tours');
+ $('chart').hidden=!chart;$('map').querySelector('span').textContent=chart?'First person':'Back to map';
+ $('map').setAttribute('aria-label',chart?'Return to first person':'Back to map');
+ if(chart)mapView();dirty=true
+}
+function closeMenus(){
+ $('choices').hidden=$('skies').hidden=true;$('switch').setAttribute('aria-expanded','false')
+}
+function menu(id,items,selected,fn){
+ let open=$(id).hidden;closeMenus();if(!open)return;
+ const pane=$(id);pane.hidden=false;pane.replaceChildren();
+ items.forEach(([title,sub],i)=>{
+  const b=document.createElement('button');b.textContent=title;
+  if(sub){let e=document.createElement('small');e.textContent=sub;b.append(e)}
+  b.classList.toggle('active',i===selected);b.onclick=()=>{closeMenus();fn(i)};pane.append(b)
+ });
+ $('switch').setAttribute('aria-expanded',String(id==='choices'))
+}
+function light(key){
+ skyMode=key;dirty=true;$('light').title=key+' · Change sky';
+ $('light').innerHTML='<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 1v3M12 20v3M1 12h3M20 12h3M4 4l2 2M18 18l2 2M4 20l2-2M18 6l2-2"/></svg>'
+}
+function input(){
+ $('map').onclick=leave;$('map').setAttribute('aria-label','Back to map');
+ $('switch').onclick=locationMenu;
+ $('light').onclick=()=>menu('skies',Object.keys(lights).map(k=>[k]),Object.keys(lights).indexOf(skyMode),i=>light(Object.keys(lights)[i]));
+ $('play').onclick=primary;$('back').onclick=()=>choose(index-1);$('next').onclick=()=>choose(index+1);
+ $('reset').onclick=()=>touring?choose(index):home();
+ $('progress').oninput=()=>{const p=+$('progress').value;if(free)choose(index);distance=p*route.len;follow();play(false)};
+ $('clean').onclick=$('restore').onclick=()=>{closeMenus();document.body.classList.toggle('hide')};
+ $('plate').onclick=e=>{
+  let a=$('plate').getBoundingClientRect();let x=(e.clientX-a.left)*W/a.width,y=(e.clientY-a.top)*H/a.height;
+  toggleMap();home();explore(x,y)
+ };
+ let c=$('world');
+ c.onpointerdown=e=>{closeMenus();drag=[e.clientX,e.clientY];c.setPointerCapture(e.pointerId);$('hint').style.opacity=0};
+ c.onpointermove=e=>{
+  if(!drag)return;let dx=(drag[0]-e.clientX)*.0036*cam.zoom;
+  looking+=dx;cam.yaw+=dx;cam.pitch=clamp(cam.pitch+(e.clientY-drag[1])*.0031,-1.04,.84);
+  drag=[e.clientX,e.clientY];dirty=true
+ };
+ c.onlostpointercapture=c.onpointerup=c.onpointercancel=()=>{drag=null;dirty=true};
+ c.onwheel=e=>{cam.zoom=clamp(cam.zoom*Math.exp(e.deltaY*.001),.44,1.3);dirty=true};
+ window.onkeydown=e=>{
+  let k=e.key.toLowerCase();
+  if(e.target.tagName==='INPUT'&&k.startsWith('arrow'))return;
+  if(k===' '&&e.target.tagName==='BUTTON')return;
+  if(['w','s','d','a','arrowleft','arrowright','arrowup','arrowdown','shift'].includes(k)){held.add(k);e.preventDefault()}
+  if(e.repeat)return;
+  if(k==='m'||k==='v'){leave();return}
+  if(k==='escape'){if(!$('choices').hidden||!$('skies').hidden)closeMenus();else leave();return}
+  if(k==='h'&&!chart)$('clean').click();
+  if(k===' '&&!chart&&!trip){primary();e.preventDefault()}
+ };
+ window.onkeyup=e=>{held.delete(e.key.toLowerCase());dirty=true};
+ window.onblur=()=>{held.clear();dirty=true};document.onvisibilitychange=()=>{dirty=true};
+ window.onresize=()=>{renderer.resize();dirty=true;if(chart)mapView()}
+}
+// Live trips follow the current leg, including changes of transport. The
+// six scenic tours have a separate, local clock and never modify the save.
+let touring=false,legKey,lastLight=-Infinity,raf=0;
+const daytime=()=> {
+ const l=straitLight(),sky=skyReport(chartWeatherCity(cam),0,cam);
+ const cloud=chartPrefs.weatherOverlays?clamp(sky.rain+sky.snow+sky.dust+.62*sky.fog):0;
+ return [l.azimuth,42-31*l.twilight,l.twilight,cloud,l.night]
+};
+function label(id,text){if($(id).textContent!==text)$(id).textContent=text}
+function locationMenu(){
+ if(trip)return;
+ const items=[['Merchant',city().name],...routes.map(r=>[r.title,modes[r.kind]]),['Explore the map','Free look']];
+ menu('choices',items,touring?index+1:free?items.length-1:0,i=>{
+  if(i===0)home();
+  else if(i===items.length-1)toggleMap();
+  else choose(i-1)
+ })
+}
+function home(){
+ if(chart)toggleMap();
+ closeMenus();touring=false;free=false;playing=false;looking=0;legKey=null;
+ document.body.classList.remove('tour','hide');
+ document.body.classList.toggle('passage',!!trip);
+ $('switch').disabled=!!trip;
+ $('progress').disabled=!!trip;
+ cam.zoom=1;cam.pitch=-.04;
+ if(trip){
+  $('play').textContent='Camp';sampleTrip()
+ }else{
+  const c=city();
+  route={kind:'free',samples:[]};
+  cam.x=c.x;cam.y=c.y;cam.z=Math.max(0,terrain(c.x,c.y))+.23;
+  // Prefer an open outlook toward a channel or distant ridge.
+  let best=-Infinity;
+  for(let i=0;i<24;i++){
+   const a=i*PI/12;
+   let score=0;
+   for(const d of [1,3,8,17,30]){
+    const x=c.x+Math.sin(a)*d,y=c.y-Math.cos(a)*d;
+    score+=d<10?(coast(x,y)<0?1:0)-Math.max(0,terrain(x,y)-cam.z)*3/d:terrain(x,y)*.12;
+   }
+   if(score>best){best=score;cam.yaw=a}
+  }
+  cam.course=cam.yaw;
+  label('region',REGION_NAMES[c.region]||'Sareth Strait');label('place',c.name);
+  label('mode','Your merchant');label('destination',c.name);
+  label('play','Scenic tours')
+ }
+ light('Local sky');lastLight=-Infinity;dirty=true
+}
+function sampleTrip(){
+ const t=travelProgress(),part=trip.legs?.length?passagePart(trip,t):null;
+ const leg=part?.leg||trip;
+ if(leg!==legKey){
+  legKey=leg;
+  const kind=({skybridge:'air',railroad:'train',ferry:'ferry',deep:'ferry'})[leg.mode]||'ride';
+  const pts=part?leg.points:journeyPoints(trip.path||[trip.from,trip.to],trip.mode).map(c=>[c.x,c.y]);
+  route={kind,points:pts,live:true};
+  prepare(route);
+  cam.pitch=kind==='air'?-.39:kind==='ferry'?-.005:-.03;
+  label('region',trip.from+' → '+trip.to);
+  label('place',trip.ship||({camel:'Camel train',highway:'By road',railroad:'Railway',skybridge:'Zeppelin',ferry:'Ferry',deep:'At sea'})[leg.mode]||'Journey');
+ }
+ distance=(part?.fraction??t)*route.len;
+ follow();
+ const point=travelPointAtProgress(t);
+ cam.x=point.x;cam.y=point.y;
+ const ground=Math.max(0,terrain(cam.x,cam.y));
+ cam.z=route.kind==='air'?Math.max(ground+2,21+ground*.22):ground+({train:.39,ferry:.27,ride:.205}[route.kind]);
+ $('progress').value=t;$('progress').style.setProperty('--at',(100*t)+'%');
+ const left=trip.km-(part?.covered??t*trip.km);
+ label('mode','On the way');label('destination',Math.max(0,Math.round(left))+' km to '+trip.to)
+}
+function leave(){
+ if(chart){toggleMap();return}
+ close()
+}
+function primary(){
+ if(trip){close();windowParentCamp();return}
+ if(!touring){if(free)home();else locationMenu();return}
+ togglePlay()
+}
+
+function frame(now){
+ if(!alive())return;
+ check();if(!alive())return;
+ raf=window.requestAnimationFrame(nextFrame);
+ if(document.hidden||chart||!renderer.available())return;
+ if(renderer.soft&&!dirty&&now-last<120)return;
+ if(trip)sampleTrip();
+ if(skyMode==='Local sky'&&now-lastLight>750){
+  lastLight=now;const light=daytime();
+  light[0]=Math.round(light[0]/4)*4;
+  lights[skyMode]=light;dirty=true
+ }
+ let dt=clamp((now-last)/1000,0,.125);
+ if(!chart&&!document.hidden&&(dirty||held.size||(!renderer.soft&&dt>.047)||playing)){
+  last=now;elapsed+=dt;
+  const key=k=>Number(held.has(k));
+  let dx=key('a')-key('d'),dy=key('w')-key('s'),turn=(key('arrowright')-key('arrowleft'))*dt;
+  looking+=turn;cam.yaw+=turn;
+  cam.pitch=clamp(cam.pitch+(key('arrowup')-key('arrowdown'))*dt,-1.04,.84);
+  if(!trip&&(dx||dy)){
+   let speed=dt*(key('shift')?3.7:1.05)*(route.kind==='air'&&!free?6:1);
+   let c=Math.cos(cam.yaw)*speed,s=Math.sin(cam.yaw)*speed;
+   explore(cam.x+dy*s-dx*c,cam.y-dy*c-dx*s)
+  }
+  if(playing){
+   distance=Math.min(route.len,distance+dt*({ride:1.05,ferry:1.96,air:5.3,train:2.02}[route.kind]));
+   follow();if(distance===route.len)play(false)
+  }
+  let deg=((cam.yaw/rad%360)+360)%360;
+  $('bearing').textContent=['N','NE','E','SE','S','SW','W','NW'][Math.round(deg/45)%8]+' · '+Math.floor(deg)+'°';
+  $('ruler').style.backgroundPositionX=(-deg/45*65)+'px';
+  renderer.draw(cam,route,lights[skyMode],elapsed,!free,!!(drag||held.size||playing||trip));dirty=false
+ }
+}
+function nextFrame(t){
+ try{frame(t)}catch(e){fail(e)}
+}
+let lost=false;
+async function startView(){
+ routes.forEach(prepare);
+ await loadWorld();
+ if(!alive())return;
+ renderer=engine();
+ $('world').addEventListener('webglcontextlost',e=>{if(alive()){lost=true;fail(new Error('WebGL context lost'))}});
+ input();home();frame(performance.now());
+ if(!alive())return;
+ $('loading').hidden=true;
+ $('world').focus({preventScroll:true});
+ $('hint').textContent=trip?'Drag to look around · Your journey continues':matchMedia('(pointer:coarse)').matches?'Swipe to look around · Tap the location for tours':'Drag to look around · WASD to move · Esc to return';
+ window.setTimeout(()=>$('hint').style.opacity=0,5400)
+}
+startView().catch(fail);
+return ()=>{window.cancelAnimationFrame(raf);if(!lost)renderer?.release()}
+
+
+ }
+ return {open,close,active,check}
+})();
+
 </script>
 </body></html>
