@@ -35,6 +35,7 @@ def test_main_story():
         assert page.locator('#studioStoryInner h2').inner_text() == 'Her Good Boots'
         assert 'At nine that morning' in page.locator('#studioStoryInner .stoneScene').inner_text()
         assert page.locator('#studioStoryInner [data-book-choice]').count() == 4
+        assert page.locator('#studioStoryInner .stoneScene [data-scene-art]').get_attribute('data-scene-art') == 'tide-0'
         page.click('#studioStoryInner [data-answer="0"]')
         js("""() => {
             const box=document.querySelector('#studioStoryInner [data-clue]')
@@ -73,6 +74,12 @@ def test_main_story():
           if(state.location!==start)arrive(start)
           const briefs=new Set()
           const titles=new Set(), interviews=new Set()
+          const pictures=['tide-0']
+          const checkEnding=choice=>{
+            const art=$('#studioStoryInner .stoneScene [data-scene-art]')
+            ok(art?.dataset.sceneArt==='crossings-'+choice,'ending image '+choice)
+            ok(art.getAttribute('aria-label').endsWith(state.studio.books[id].ending),'ending caption '+choice)
+          }
           let finalState, locked=0, investigations=beginning
           for(let i=beginning;i<40;i++){
             if(i>beginning){
@@ -86,7 +93,14 @@ def test_main_story():
             ok($('#studioStoryInner .storyPortrait')?.dataset.identity,'speaker '+i)
             ok(!/undefined|NaN|\[\d+\?/.test($('#studioStoryInner').innerText),'unresolved '+i)
             ok($('#studioStoryInner .studio-kicker').textContent.includes('Act '+(1+Math.floor(i/8))+' ·'),'act '+i)
-            if(i===37)ok($('#studioStoryInner [data-scene-art]').dataset.sceneArt==='undertow-10','return trip')
+            const plate=$('#studioStoryInner .stoneScene [data-scene-art]')
+            ok(plate && !pictures.includes(plate.dataset.sceneArt),'unique chapter image '+i)
+            pictures.push(plate.dataset.sceneArt)
+            plate.click()
+            const zoom=$('#ssViewer')
+            ok(zoom.open&&$('#ssCaption').textContent.includes($('#studioStoryInner h2').textContent),'zoom title '+i)
+            ok(zoom.querySelector('.ssPicture').style.cssText===plate.firstElementChild.style.cssText,'zoom crop '+i)
+            zoom.close()
             if(i===1)ok($('#studioStoryInner .stoneScene').textContent.includes('shouting match'),'saved reply')
             if(i===39)ok($('#studioStoryInner .stoneScene').textContent.includes('neighbors have come'),'testimony')
             const brief=$('#studioStoryInner [data-brief]')
@@ -147,6 +161,7 @@ def test_main_story():
           ok(investigations===27&&locked>=6,'scene investigations')
           ok(Object.keys(f.examined).length===22,'discoveries')
           ok(document.querySelectorAll('#studioStoryInner .stoneScene p').length>=4,'epilogue')
+          checkEnding(ending)
           ok(interviews.size===40-beginning,'unique interviews')
           ok(titles.size===40-beginning&&f.ending&&f.entries.length===40,'completion')
           click('#studioStoryInner [data-back]')
@@ -156,6 +171,14 @@ def test_main_story():
           ok(document.querySelectorAll('#caseJournal [data-finding]').length===27,'archive findings')
           ok(inkCases().list.every(([,text])=>text.includes('data-interview')&&!/undefined|NaN|\[\d+\?/.test(text)),'archived testimony')
           ok(inkCases().list.length===40&&!storyPin,'evidence')
+          const archive=inkCases()
+          pictures.forEach((key,i)=>{
+            const picture=$('#caseJournal [data-chapter="'+i+'"] [data-scene-art]')
+            ok(picture?.dataset.sceneArt===key,'journal image '+i)
+            ok(archive.art(i).includes('data-scene-art="'+key+'"'),'case image '+i)
+          })
+          ok(pictures[17]==='saltRoad-2'&&pictures[18]==='seaRoad-2','Sella and Neri')
+          ok(pictures[37]==='lastTow-7'&&pictures[39]==='lastTow-8','shoe and inquiry')
           // Earlier saves have an opening choice but no encounter with Corin.
           const originalDoor=f.entries[0].door
           for(const [door,beach,hearing] of [
@@ -173,6 +196,7 @@ def test_main_story():
           f.entries[0].door=originalDoor
           const cash=state.cash
           click('#caseJournal [data-read-volume]')
+          checkEnding(ending)
           click('#studioStoryInner [data-back]')
           ok(cash===state.cash,'duplicate payout')
           const checkLoad=()=>{
@@ -190,6 +214,7 @@ def test_main_story():
             ok($('[data-book-choice="2"]').disabled,'final clue gate')
             click('[data-book-choice="'+choice+'"]')
             ok(state.studio.books[id].ending,'alternate conclusion')
+            checkEnding(choice)
             cargo.add(checkLoad())
             click('#studioStoryInner [data-back]')
           }
@@ -205,6 +230,20 @@ def test_main_story():
         page.click('#continueBtn')
         assert js("state.studio.books.tide.entries.length===40&&state.studio.books.tide.solved.length===5")
         assert js("state.studio.books.tide.ending&&state.studio.books.snowline.entries.length===0")
+        js("setTab('journal');renderCaseJournal()")
+        assert js("""async () => {
+          const photos=[...document.querySelectorAll('#caseJournal [data-chapter] .ssPicture')]
+          const sources=new Set(photos.map(p=>p.style.backgroundImage.slice(5,-2)))
+          const loaded=await Promise.all([...sources].map(async src=>{
+            const image=new Image()
+            image.src=src
+            await image.decode()
+            return image.naturalWidth>=300 && image.naturalHeight>=300
+          }))
+          return photos.length===40 && loaded.every(Boolean)
+        }""")
+        page.click('#caseJournal [data-read-volume]')
+        assert page.locator('#studioStoryInner [data-scene-art="crossings-2"]').count() == 1
         assert not errors, errors
 
 
