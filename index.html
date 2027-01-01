@@ -1550,6 +1550,14 @@ const ReliefMap=(()=>{
     base=mix(base,vec3(.29,.298,.27)+luma*.16+outcrop*.35,max(alpine*.61,smoothstep(.62,.93,luma)*.78));
     base=mix(base,vec3(.44,.425,.396)+variation*.10+fine*.15+outcrop*.30,rock*.70);
     base=mix(base,vec3(.791,.84,.878)+fine*.15+outcrop*.23,snow*.98);
+    // Forest is densest in sheltered hollows and thins across exposed rock.
+    // Use the same height field as the mesh, at valley and ridgeline scales.
+    float hollow=elevation(p,4.8)-h;
+    float shelter=smoothstep(-.24,1.72,hollow-.62*basin);
+    float stand=tree*(1.-smoothstep(5.,13.,h))*(1.-rock);
+    float growth=smoothstep(.04,.42,variation+.19*canopy+.24*shelter);
+    base*=1.-stand*(.11+.26*growth)*vec3(1.22,.83,1.);
+    base+=stand*vec3(.101,.126,.076)*crowns;
     float damp=climate.x*green*(1.-water);
     base=mix(base,base*vec3(.74,.85,.83),damp);
     base=mix(base,vec3(.87,.918,.945)+variation*.08,climate.y*(1.-water)*(.45+smoothstep(0.,12.,h)*.48));
@@ -1580,6 +1588,11 @@ const ReliefMap=(()=>{
     lit+=max(.0,-illumination)*vec3(.013,.053,.106)*relief;
     lit+=outcrop*(.105+.055*steep)+fine*.025;
     lit+=vec3(.109,.16,.21)*snow*max(0.,-illumination);
+    // Skylight fills recesses even when the direct sun is behind a crag.
+    float cavity=shelter*smoothstep(.0,.74,-basin+.24*steep)*min(1.,terrain.y*relief);
+    lit*=1.-cavity*vec3(.22,.155,.09);
+    float valley=incline.y*smoothstep(.26,4.8,hollow)*(1.-snow);
+    lit=mix(lit,vec3(.46,.63,.76),.18*valley);
     // One continuous signed shoreline serves the strait, tarns and channels.
     // Filter the crossing over the projected pixel footprint at each pitch.
     float inland=1.-smoothstep(866.,949.,p.x);
@@ -1596,6 +1609,17 @@ const ReliefMap=(()=>{
              +cold*vec3(-.008,-.022,.035)+delta*vec3(.056,.034,.006)+lake*vec3(.00,.052,.003);
     vec3 shelf=vec3(.068,.504,.546)+cold*vec3(.057,-.060,.033)
               +channel*vec3(.148,-.012,-.068)+lake*vec3(.037,.069,-.004);
+    // Broad submerged banks change the effective shelf width. Distance
+    // stays unmodified for the actual land-water crossing and navigation.
+    vec2 current=mat2(.83,.56,-.56,.83)*p;
+    float swell=detail(current*vec2(.022,.046))+.49*detail(p*.078);
+    float shoal=smoothstep(-.35,.42,swell+.22*variation);
+    float exposure=(1.-inland)*(1.-.78*delta);
+    float apron=sand*(1.-sand);
+    sand=clamp(sand+apron*(shoal-.43)*(1.24+1.67*exposure),0.,1.);
+    deep+=cold*inland*vec3(.024,.054,.027)+vec3(.009,.038,.047)*swell;
+    shelf+=cold*inland*vec3(.056,.056,.032);
+    shelf+=delta*vec3(.065,.024,-.052);
     vec3 waterColour=mix(deep,shelf,sand);
     // Glacial flour, clearer shoals and streaks of suspended silt.
     float drift=detail(p*.17+breaks.ba*.47);
@@ -1603,6 +1627,14 @@ const ReliefMap=(()=>{
     waterColour+=bar*mix(vec3(.012,.111,.086),vec3(.181,.125,.048),channel);
     float ripple=detail(vec2(p.x*.65,p.y*3.46)+variation*.31);
     waterColour+=vec3(.018,.036,.043)*(variation+ripple*.34+fine*.28);
+    // Short wave trains catch light in patches where the wind reaches
+    // open water. River silt and glacial flour diffuse it in the shallows.
+    float wave=detail(vec2(current.x*.43,current.y*2.2)+.64*swell);
+    float fetch=smoothstep(-.32,.45,swell+variation*.18);
+    float foam=smoothstep(.18,.53,ripple+.37*wave+.13*variation);
+    waterColour+=vec3(.058,.079,.094)*(wave*.37+foam*fetch)*(.34+.66*exposure);
+    float plume=smoothstep(.08,.58,swell+.43*drift+.17*variation);
+    waterColour+=apron*plume*mix(vec3(.14,.31,.21),vec3(.41,.232,.057),delta);
     // Soft banks fade to pale rock in the north, reed beds in the delta.
     float rim=1.-smoothstep(.09,1.75+variation*.39,abs(tide+.36));
     vec3 bank=mix(vec3(.68,.621,.426),vec3(.516,.567,.54),cold);
@@ -1610,13 +1642,25 @@ const ReliefMap=(()=>{
     lit=mix(lit,bank+fine*.158+outcrop*.17+variation*.075,rim*(.51+.23*variation));
     float wash=(1.-smoothstep(.0,.48+aa,tide))*(.82+.42*variation);
     waterColour+=wash*mix(vec3(.21,.177,.135),vec3(.058,.089,.06),channel);
+    // Let reed beds cast a narrow shadow on the shaded side of a river.
+    // Breakers follow the seaward face of headlands and fade inside coves.
+    float facing=(textureLod(shore,(p+light.xy*1.75)/dimensions,level).r*255.-128.)/7.5-dist;
+    float lee=smoothstep(.12,1.46,-facing);
+    float fringe=(1.-smoothstep(.04,1.50+variation*.65,depth))*lee;
+    waterColour*=1.-fringe*min(1.,relief*terrain.y)*(.21+.21*channel);
+    float beach=1.-smoothstep(.03,.56+aa,abs(tide-.56-.47*drift));
+    float breaker=1.-smoothstep(.0,.31+aa,abs(tide-2.17-.81*swell-.41*variation));
+    float spray=smoothstep(-.31,.38,variation+.51*wave+.37*ripple);
+    float foamLine=exposure*(.31*beach+.18*breaker*fetch)*(.14+spray);
+    waterColour=mix(waterColour,vec3(.88,.965,.94),foamLine);
     lit=mix(lit,waterColour,cover);
     if(contours>.0&&h>.27){
      float contour=abs(fract(h*.35+.5)-.5);
      lit*=1.-.39*(1.-smoothstep(.0,.18,contour));
     }
     float haze=clamp(gl_FragCoord.y/climate.w,0.,1.);
-    lit=mix(lit,vec3(.53,.71,.78),.068*incline.y*haze*haze);
+    float air=incline.y*haze*haze*(.082+.084*incline.y)*(1.-.49*snow);
+    lit=mix(lit,vec3(.55,.695,.79),air);
     lit=max(lit,vec3(.012,.02,.026));
     // Roll off bright snow instead of clipping sun-facing ridges to white.
     vec3 peak=max(vec3(0.),lit-.74);
@@ -4962,18 +5006,46 @@ function updateSkyReading(place){
 }
 
 const cloudDeck=(()=>{
-const N=768,patterns=new WeakMap();
-let ready=false,building=false,readyAt=0,low,shade,high,scud,tinted,tone,sunlit,bank;
+// The forecast repeats every 768 map units. Increase texel density without
+// changing the size, speed, or location of a weather system.
+const span=768,patterns=new WeakMap();
+let N,ready=false,building=false,readyAt=0,low,shade,high,scud,tinted,tone,sunlit,bank;
 function surface(n){const el=document.createElement('canvas');el.width=el.height=n;return el}
-function build(){
-if(!ready&&!building){building=true;setTimeout(prepare,0)}
+function receive(images){
+ const sheets=images.map(img=>{
+  const c=surface(img.width);
+  c.getContext('2d').putImageData(img,0,0);
+  return c
+ });
+ [low,shade,high,scud,bank,...sunlit]=sheets;
+ N=low.width;tinted=surface(N);soften();
+ readyAt=performance.now();ready=true;building=false
 }
-function prepare(){
-
-  low=surface(N);shade=surface(N);high=surface(256);scud=surface(384);tinted=surface(N);
+function build(){
+ if(ready||building)return;
+ building=true;
+ let worker,url;
+ const fallback=()=>{
+  worker?.terminate();
+  setTimeout(()=>prepare(1,pressureBand,receive,true),0)
+ };
+ try{
+  const resolution=chartPrefs.detail===0||navigator.deviceMemory<=4||matchMedia('(max-width: 760px)').matches?1:2;
+  const src='('+prepare.toString()+')('+resolution+',('+pressureBand.toString()+'),images=>self.postMessage(images,images.map(im=>im.data.buffer)),false)';
+  url=URL.createObjectURL(new Blob([src],{type:'text/javascript'}));
+  worker=new Worker(url);
+  worker.onmessage=e=>{worker.terminate();receive(e.data)};
+  worker.onerror=e=>{e.preventDefault();fallback()}
+ }catch(e){fallback()}
+ finally{if(url)URL.revokeObjectURL(url)}
+}
+// All sampling wraps, including the long rays through neighbouring towers.
+// Bake three daylight bearings and both fixed northern light positions once.
+function prepare(res,pressureBand,finish,sliced){
+const N=768*res;
 let seed=271828;
 const random=()=>{seed=Math.imul(1664525,seed)+1013904223>>>0;return seed/4294967296};
-const grids=[8,16,32,64,128,256,512].map(size=>Float32Array.from({length:size*size},random));
+const grids=[8,16,32,64,128,256,512,1024].map(size=>Float32Array.from({length:size*size},random));
 function noise(i,x,y){
 const g=grids[i],n=8<<i;
    x*=n/N;y*=n/N;
@@ -4990,18 +5062,13 @@ return (1-v)*((1-u)*sample(grid,a,b)+u*sample(grid,a+1,b))+
      v*((1-u)*sample(grid,a,b+1)+u*sample(grid,a+1,b+1))
 }
 const heights=new Float32Array(N*N),wet=new Float32Array(N*N);
-const data=low.getContext('2d').createImageData(N,N),shadow=shade.getContext('2d').createImageData(N,N),veil=high.getContext('2d').createImageData(256,256);
-const broken=scud.getContext("2d").createImageData(384,384);
-
-// A second layer fills the flanks of the same weather systems. Keep the
-// original transmittance intact through 100%, including existing saves.
-bank=surface(N);
-const base=bank.getContext('2d').createImageData(N,N);
+const data=new ImageData(N,N),shadow=new ImageData(N,N),veil=new ImageData(256,256);
+const broken=new ImageData(384,384),base=new ImageData(N,N);
 const lower=new Float32Array(N*N),billows=new Float32Array(N*N);
-for(let j=0;j<460;j++){
-const x=N*random(),y=N*random(),p=pressureBand(x,y);
+for(let j=0;j<540;j++){
+const x=N*random(),y=N*random(),p=pressureBand(x/res,y/res);
 if(p<.37||random()>p+.05)continue;
-const radius=8+random()*21;
+const radius=res*(7+random()*23);
 for(let k=0;k<19;k++){
 const angle=random()*Math.PI*2,distance=radius*random(),size=radius*(.18+.48*random());
 const cx=x+Math.cos(angle)*distance*1.42,cy=y+Math.sin(angle)*distance*.82;
@@ -5009,7 +5076,7 @@ for(let b=Math.floor(cy-size);b<=cy+size;b++)for(let l=Math.floor(cx-size);l<=cx
 const z=size*size-(b-cy)**2-(l-cx)**2;
 if(z<=0)continue;
 const index=(b+N)%N*N+(l+N)%N;
-     billows[index]=Math.max(billows[index],Math.sqrt(z)*.054)
+     billows[index]=Math.max(billows[index],Math.sqrt(z)*.054/res)
 }
 }
 }
@@ -5033,45 +5100,62 @@ function smoothColumn(source,out,y,r){
   out[j+x]=sum*k
  }
 }
-const west=surface(N),east=surface(N);
-const warm=[west,east].map(c=>c.getContext('2d').createImageData(N,N));
-function rim(j,x,y,h,side,out){
- const facing=sample(soft,x+side*3,y+3),behind=sample(soft,x-side*3,y-3)
- const crest=sample(mist,x+side*10,y+10)
- const facingLight=clip(.48+(behind-facing)*1.36+(h-crest)*.76)
- const scatter=clip((1-h*.83)*.24+facingLight*.68+.18*clip(h*4))
- const k=j*4
- out[k]=95+170*scatter
- out[k+1]=112+103*scatter
- out[k+2]=147+36*scatter
+const bearings=[135,180,225,305,45].map(deg=>{
+ const angle=deg*Math.PI/180;
+ const dx=Math.sin(angle)*res,dy=-Math.cos(angle)*res;
+ const ray=d=>[Math.round(dx*d),Math.round(dy*d)];
+ return {img:new ImageData(N,N),near:ray(1.4),mid:ray(4),far:ray(9),horizon:ray(18)}
+});
+function scatter(ray,x,y,j,h,optical,sky){
+ const {near,mid,far,horizon,img}=ray;
+ const front=sample(soft,x+near[0],y+near[1]);
+ const back=sample(soft,x-near[0],y-near[1]);
+ const shoulder=sample(soft,x+mid[0],y+mid[1]);
+ const flank=sample(soft,x-mid[0],y-mid[1]);
+ const beyond=sample(mist,x+far[0],y+far[1]);
+ const distant=sample(mist,x+horizon[0],y+horizon[1]);
+ // Light passing through a neighbour is attenuated over the length of
+ // the ray. Keep a cool diffuse component in the shadow of large banks.
+ const path=Math.max(0,front-h-.055,shoulder-h-.15,beyond-h-.33,distant-h-.65);
+ const transmission=1/(1+path*(4+path*6));
+ const slope=(back-front)*1.85+(flank-shoulder)*.79+(h-beyond)*.61;
+ const direct=.5+.5*slope/Math.sqrt(.4+slope*slope);
+ const edge=(1-optical)*clip((h-front)*4+.28);
+ const brightness=clip(sky+transmission*(.195+.47*direct+.27*edge));
+ const k=4*j,out=img.data;
+ out[k]=72+190*brightness;
+ out[k+1]=94+166*brightness;
+ out[k+2]=126+129*brightness;
  out[k+3]=255
 }
-sunlit=[west,east];
+const eddy=(a,b)=>res*(7*(noise(3,a,b)-.5)+3.3*(noise(4,b,a)-.5)+2.2*(noise(5,a,b)-.5)+1.3*(noise(6,b,a)-.5));
 let row=0;
 function chunk(){
-const limit=Math.min(row+(row>=N&&row<5*N?96:24),6*N);
+const limit=sliced?Math.min(row+(row>=N&&row<5*N?96:24),6*N):6*N;
 for(;row<limit;row++){
 const y=row%N;
 if(row>=N&&row<2*N){smoothRow(heights,line,y,1);continue}
 if(row>=2*N&&row<3*N){smoothColumn(line,soft,y,1);continue}
-if(row>=3*N&&row<4*N){smoothRow(soft,line,y,4);continue}
-if(row>=4*N&&row<5*N){smoothColumn(line,mist,y,4);continue}
+if(row>=3*N&&row<4*N){smoothRow(soft,line,y,4*res);continue}
+if(row>=4*N&&row<5*N){smoothColumn(line,mist,y,4*res);continue}
 for(let x=0;x<N;x++){
 const j=y*N+x,i=j*4;
 if(row<N){
-const p=wet[j]=pressureBand(x,y);
-const xx=x+35*(noise(1,x,y)-.5)+9*noise(3,x,y),yy=y+44*(noise(0,x,y)-.5)+11*noise(3,y,x);
+const p=wet[j]=pressureBand(x/res,y/res);
+const xx=x+res*(35*(noise(1,x,y)-.5)+9*noise(3,x,y)),yy=y+res*(44*(noise(0,x,y)-.5)+11*noise(3,y,x));
 let detail=0;
 for(let z=0,amp=.58;z<7;z++,amp*=.63)detail+=amp*(.48-Math.abs(2*noise(z,xx,yy)-1));
-const wx=x+6*(noise(3,x,y)-.5)+2.4*(noise(5,x,y)-.5);
-const wy=y+6*(noise(3,y,x)-.5)+2.4*(noise(5,y,x)-.5);
+// Successively smaller eddies shear the edges into wisps and erode
+// the round caps. Coordinates are periodic even at the tile boundary.
+const wx=x+eddy(x,y),wy=y+eddy(y,x);
 const dome=warp(billows,wx,wy);
-const curls=.39*(noise(3,xx,yy)-.5)+.24*(noise(4,yy,xx)-.5)+.12*(noise(5,xx,yy)-.5)+.055*(noise(6,yy,xx)-.5);
-      heights[j]=Math.max(0,(p-.53)*.76+detail*.55+dome*(1.06+curls)+.032);
-lower[j]=Math.max(0,.23+(p-.48)*.92+detail*.65+curls*.42+.23*dome);
+const curls=.52*(noise(3,wx,wy)-.5)+.34*(noise(4,wy,wx)-.5)+.21*(noise(5,wx,wy)-.5)+.13*(noise(6,wy,wx)-.5)+.075*(noise(7,wx,wy)-.5);
+const tower=dome*(1.03+curls*.77);
+heights[j]=Math.max(0,(p-.55)*.74+detail*.46+tower+curls*.46-.006);
+lower[j]=Math.max(0,.18+(p-.48)*.88+detail*.64+curls*.55+.29*dome);
 if(x<384&&y<384){
-const u=x*2,l=y*2,k=4*(y*384+x);
-const a=u+29*noise(1,l,u),b=l+44*noise(0,u,l);
+const u=x*2*res,l=y*2*res,k=4*(y*384+x);
+const a=u+29*res*noise(1,l,u),b=l+44*res*noise(0,u,l);
 const mass=Math.max(0,noise(1,a,b*2)*.56+noise(2,a,b*2)*.29+noise(4,a,b*2)*.15-.585);
 const body=mass/Math.sqrt(.042+mass*mass);
 const edge=.48+.26*body+.29*(noise(3,a,b)-.5)+.17*(noise(5,b,a)-.5);
@@ -5079,38 +5163,33 @@ const edge=.48+.26*body+.29*(noise(3,a,b)-.5)+.17*(noise(5,b,a)-.5);
        broken.data[k+3]=body*166
 }
 if(x<256&&y<256){
-const vx=x*3,vy=y*3+noise(1,x*3,y*3)*24,k=4*(y*256+x);
+const vx=x*3*res,vy=y*3*res+noise(1,x*3*res,y*3*res)*24*res,k=4*(y*256+x);
        veil.data[k]=247;veil.data[k+1]=249;veil.data[k+2]=255;
        veil.data[k+3]=clip((noise(0,vx,vy*5)+.66*noise(2,vx,vy*4)+.27*noise(4,vx,vy*3)-1.02)*1.6)*114
 }
 }else{
-const h=heights[j]*.32+soft[j]*.51+mist[j]*.17;
+const h=heights[j]*.5+soft[j]*.43+mist[j]*.07;
 const vapor=.56*lower[j]+.32*mist[j]+.12*h;
-if(h<.001&&vapor<.001)continue;
-const slope=sample(lower,x+3,y+4)-sample(lower,x-3,y-4);
-const body=clip(.47+.75*slope+.42*(h-mist[j])-.28*wet[j]+.32*vapor);
-base.data[i]=107+151*body;
-base.data[i+1]=126+128*body;
-base.data[i+2]=147+109*body;
-base.data[i+3]=255*(1-Math.exp(-5.4*vapor));
-const near=sample(soft,x-2,y-1),back=sample(soft,x+2,y+1);
-const up=sample(soft,x-7,y-5),down=sample(soft,x+7,y+5);
-const shadeDepth=Math.max(0,up-h-.09,sample(mist,x-14,y-10)-h-.22);
-const relief=.97*(back-near)+.52*(down-up)+.78*(h-.5*(near+back))-.63*shadeDepth;
-const light=.28+relief+.17*h-.34*clip((wet[j]-.55)*2.4);
-const sun=.5+.5*light/Math.sqrt(.19+light*light);
-const density=1-Math.exp(-1.68*h);
-data.data[i]=94+167*sun;data.data[i+1]=114+145*sun;data.data[i+2]=140+117*sun;
+const density=1-Math.exp(-2.45*h);
+const sky=.26+.135*clip(h)+.13*clip(.5+2.6*(h-mist[j]))-.17*clip((wet[j]-.55)*2.4);
+const body=clip(.56+.39*(lower[j]-mist[j])-.21*wet[j]+.18*vapor);
+base.data[i]=94+143*body;
+base.data[i+1]=112+126*body;
+base.data[i+2]=139+103*body;
+base.data[i+3]=255*(1-Math.exp(-4.6*vapor));
 data.data[i+3]=density*255;
-rim(j,x,y,h,-1,warm[0].data);
-rim(j,x,y,h,1,warm[1].data);
-shadow.data[i]=15;shadow.data[i+1]=31;shadow.data[i+2]=54;
-shadow.data[i+3]=155*(1-Math.exp(-1.38*mist[j]))
+if(density>0)for(const bearing of bearings)scatter(bearing,x,y,j,h,density,sky);
+shadow.data[i]=11;shadow.data[i+1]=27;shadow.data[i+2]=53;
+shadow.data[i+3]=179*(1-Math.exp(-1.72*(mist[j]*.82+soft[j]*.18)))
 }
 }
 }
 if(row<N*6){setTimeout(chunk,0);return}
-for(const [pic,img] of [[bank,base],[low,data],[shade,shadow],[high,veil],[scud,broken],[west,warm[0]],[east,warm[1]]])pic.getContext('2d').putImageData(img,0,0);
+finish([data,shadow,veil,broken,base,...bearings.map(b=>b.img)])
+}
+chunk()
+}
+function soften(){
 // Filter the wisps with a repeating gutter, so the edges also sample their neighbours.
 for(const pic of [scud,high]){
  const w=pic.width,tmp=surface(w+12),g=tmp.getContext('2d');
@@ -5118,9 +5197,6 @@ for(const pic of [scud,high]){
  const target=pic.getContext('2d');target.save();target.clearRect(0,0,w,w);
  target.filter='blur(0.85px)';target.drawImage(tmp,-6,-6);target.restore()
 }
-   readyAt=performance.now();ready=true;building=false
-}
-  setTimeout(chunk,0)
 }
 const deck=document.createElement('canvas'),layer=deck.getContext('2d')
 function render(v,phase,shadowOnly=false){
@@ -5154,7 +5230,7 @@ function tile(pic,dx,dy,span,alpha,cap=false){
 ctx.save();ctx.imageSmoothingEnabled=true;ctx.imageSmoothingQuality='medium';
 const x=drift.x+2*Math.sin(phase*.24),y=drift.y+1.5*Math.sin(phase*.17);
 if(shadowOnly){
-if(level)tile(shade,x-sunX*(12+twilight*11),y-sunY*(12+twilight*11),N,(.61+twilight*.1+extra*.25)*(1-night*.92));
+if(level)tile(shade,x-sunX*(12+twilight*11),y-sunY*(12+twilight*11),span,(.65+twilight*.1+extra*.25)*(1-night*.92));
    ctx.restore();return
 }
 if(level&&chartPrefs.lowClouds){
@@ -5162,26 +5238,38 @@ if(level&&chartPrefs.lowClouds){
    tile(scud,drift.x*.5+phase*.46,drift.y*.5+phase*.19,384,(level===2?.68:.46)*(1-night*.64))
 }
 
-const blue=level?Math.round(night*32):0,amber=level?Math.round(twilight*32):0,side=sunX>0?1:0;
-const key=(blue*100+amber*(side?1:-1))*256+chartPrefs.cloudOpacity;
-if((extra||blue||amber)&&tone!==key){
- const b=tinted.getContext('2d');b.save();b.clearRect(0,0,N,N);
- if(extra){
-  b.globalAlpha=extra;b.drawImage(bank,0,0);
-  b.globalAlpha=.72*extra;b.drawImage(low,0,0);
+// Blend radiance first. Applying optical density just once avoids the
+// transparency dip that cross-fading two translucent textures would cause.
+const blue=level?Math.round(night*32):0,amber=level?Math.round(twilight*32):0;
+const az=frameLight.azimuth;
+const direction=az===305?3:az===45?4:Math.max(0,Math.min(2,Math.round((az-135)*32/45)/32));
+const key=[blue,amber,direction,extra].join('|');
+if(tone!==key){
+ const b=tinted.getContext('2d');b.save();
+ b.globalCompositeOperation='copy';b.drawImage(sunlit[Math.floor(direction)],0,0);
+ b.globalCompositeOperation='source-over';
+ if(direction%1){b.globalAlpha=direction%1;b.drawImage(sunlit[Math.ceil(direction)],0,0)}
+ if(amber){
+  b.globalCompositeOperation='multiply';b.globalAlpha=amber*.025;
+  b.fillStyle='#ffbd8a';b.fillRect(0,0,N,N);
+  b.globalCompositeOperation='lighten';b.fillStyle='#4a5c85';b.fillRect(0,0,N,N)
  }
- b.globalAlpha=1;b.drawImage(low,0,0);
- b.globalCompositeOperation='source-atop';
- if(amber){b.globalAlpha=amber*.027;b.drawImage(sunlit[side],0,0)}
- if(blue){b.globalAlpha=blue*.016;b.fillStyle='#213959';b.fillRect(0,0,N,N)}
+ b.globalAlpha=1;b.globalCompositeOperation='destination-in';b.drawImage(low,0,0);
+ if(extra){
+  b.globalCompositeOperation='destination-over';b.globalAlpha=extra;b.drawImage(bank,0,0)
+ }
+ if(blue){
+  b.globalCompositeOperation='source-atop';b.globalAlpha=blue*.018;
+  b.fillStyle='#203859';b.fillRect(0,0,N,N)
+ }
  b.restore();patterns.delete(tinted);tone=key
 }
-  tile(extra||blue||amber?tinted:low,x,y,N,1-night*.25);
-  if(level&&v.cos&&airLayer.hasLift())tile(extra||blue||amber?tinted:low,x,y,N,.93*(1-night*.38),true);
+tile(tinted,x,y,span,1-night*.25);
+if(level&&v.cos&&airLayer.hasLift())tile(tinted,x,y,span,.93*(1-night*.38),true);
 if(level&&chartPrefs.cirrus)tile(high,drift.x*2+phase*1.3,drift.y*2+phase*.26,384,(level===2?.44:.29)*(1-.65*night));
   ctx.restore()
 }
-return {build,render}
+return {build,render,get ready(){return ready}}
 })();
 
 

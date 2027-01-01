@@ -78,6 +78,45 @@ def check_terrain_weather(page):
     }""")
 
 
+def check_cloud_light(page):
+    # Sample a whole repeat with time and drift held constant. The sun
+    # should change the highlights without moving the cloud footprints.
+    page.evaluate("cloudDeck.build()")
+    page.wait_for_function("cloudDeck.ready")
+    page.wait_for_timeout(1750)  # let the initial fade finish
+    page.evaluate("""() => {
+        const saved={...chartPrefs}, oldLight=frameLight
+        const side=Math.min(384,canvas.width,canvas.height)
+        const view={left:0,top:0,scale:side/768}
+        function sample(azimuth,opacity=100){
+            frameLight={...oldLight,azimuth,night:0,twilight:0}
+            chartPrefs.cloudOpacity=opacity
+            ctx.fillStyle='#000'
+            ctx.fillRect(0,0,side,side)
+            cloudDeck.render(view,0)
+            return ctx.getImageData(0,0,side,side).data
+        }
+        try{
+            Object.assign(chartPrefs,{weatherOverlays:true,realClouds:true,
+                detail:1,cirrus:false,lowClouds:false})
+            const east=sample(135),west=sample(225),noon=sample(180)
+            const dense=sample(180,250),clear=sample(180,0)
+            let diff=0,sky=0,bank=0
+            for(let i=1;i<east.length;i+=4){
+                if(clear[i])throw Error('Cloud opacity zero still draws the deck')
+                diff+=Math.abs(east[i]-west[i])
+                sky+=noon[i]
+                bank+=dense[i]
+            }
+            if(diff<side*side||!sky||bank<=sky)throw Error('Cloud lighting or density lost')
+        } finally {
+            Object.assign(chartPrefs,saved)
+            frameLight=oldLight
+            paintMapFrame(currentPlayerPoint())
+        }
+    }""")
+
+
 def check_cloud_order(page):
     # Draw the same passage in both modes. The deck has separate calls for
     # the shadow on the ground and the visible cloud banks above the weather.
@@ -188,6 +227,7 @@ def check_weather(page):
     page.click('[data-river-ferry="Serevash"]')
     expect(page.locator(".primaryFare")).to_contain_text("ferry ticket")
     check_cloud_order(page)
+    check_cloud_light(page)
     assert js("el('ledger').scrollWidth <= el('ledger').clientWidth + 1")
 
 
