@@ -31,12 +31,30 @@ def test_first_person():
             js("showPortLedger(false);state.hour=10;refresh()")
             view = page.frame_locator("#landscapeView")
             ready = "el('landscapeView')?.contentDocument?.getElementById('loading')?.hidden"
+            def expect_cabin(kind):
+                page.wait_for_function(
+                    """kind => document.getElementById('landscapeView')?.contentDocument
+                        ?.body.dataset.cabin === kind""", arg=kind)
+                assert view.locator("#cabin").inner_text() == ("Outside" if kind else "Cabin")
+
             page.click("#firstPerson")
             page.wait_for_function(ready)
             assert view.locator("#place").inner_text() == "Neshavur"
             view.locator("#play").click()
             view.locator("#choices button").nth(1).click()
             assert view.locator("#place").inner_text() == "Orsavel Highlands"
+            assert view.locator("#cabin").is_hidden()
+            view.locator("#next").click()
+            expect_cabin("ferry")
+            page.keyboard.press("c")
+            expect_cabin("")
+            view.locator("#next").click()
+            expect_cabin("train")
+            view.locator("#next").click()
+            expect_cabin("air")
+            view.locator("#switch").click()
+            view.locator("#choices button").nth(1).click()
+            assert view.locator("#cabin").is_hidden()
             view.locator("#play").click()
             page.wait_for_function("""+el('landscapeView').contentDocument.getElementById('progress').value>.13""")
             page.keyboard.press("Escape")
@@ -59,6 +77,11 @@ def test_first_person():
             page.tap("#firstPerson")
             page.wait_for_function(ready)
             assert view.locator("#place").inner_text() == "Ferry"
+            expect_cabin("ferry")
+            view.locator("#cabin").tap()
+            expect_cabin("")
+            view.locator("#cabin").tap()
+            expect_cabin("ferry")
             assert view.locator("#progress").is_disabled()
             assert view.locator("#switch").is_disabled()
             assert abs(float(view.locator("#progress").input_value()) - js("travelProgress()")) < .01
@@ -80,8 +103,10 @@ def test_first_person():
             page.keyboard.press("v")
             page.wait_for_function(ready)
             assert view.locator("#place").inner_text() == "Railway"
+            expect_cabin("train")
             js("state.travel.start=performance.now()-state.travel.animMs*.72")
             page.wait_for_function("el('landscapeView')?.contentDocument?.getElementById('place').textContent==='Zeppelin'")
+            expect_cabin("air")
             js("state.travel.start=performance.now()-state.travel.animMs")
             page.wait_for_function("!FirstPerson.active() && !state.travel && state.location==='Urdavel'")
             print("Transfers and arrival passed", flush=True)
