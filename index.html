@@ -21729,7 +21729,7 @@ void main(){
  gl_Position=vec4(uv,.999999,1.);
 }`;
 // The camera rotates at the centre of the cabin. Local +Y always faces
-// the sole glazed wall (starboard on a train, forward on the other tours).
+// the sole window wall, on the right side of every vehicle.
 const cabinFrag=common+`
 uniform vec2 course;
 uniform sampler2D windowWall,entryWall,leftWall,rightWall,finishes;
@@ -21739,9 +21739,8 @@ float matte(vec3 color){return smoothstep(.045,.63,color.g-max(color.r,color.b))
 void main(){
  vec2 u=uv*lens;
  vec2 ray=fwd*(tilt.x-u.y*tilt.y)+right()*u.x;
- vec2 across=vec2(-course.y,course.x);
- vec2 normal=rail>.5?across:course;
- vec2 lateral=vec2(-normal.y,normal.x);
+ vec2 normal=vec2(-course.y,course.x);
+ vec2 lateral=-course;
  vec3 d=vec3(dot(ray,lateral),dot(ray,normal),tilt.y+u.y*tilt.x);
  // Rectangular elevations, all measured from the same seated eye point.
  const float height=1.15,level=.38;
@@ -22416,9 +22415,10 @@ function setCabin(on){
  $('cabin').textContent=inside?'Outside':'Cabin';
 
  if(available){
-  // Look out of a carriage side window, or straight through the bow.
+  // Face the side windows. On narrow screens avoid the train's centre post.
   const portrait=window.innerWidth<window.innerHeight;
-  looking=inside&&route.kind==='train'?PI/2-(portrait?.36:0):0;
+  const offset=portrait&&route.kind==='train' ? .36 : 0;
+  looking=inside ? PI/2-offset : 0;
   cam.yaw=cam.course+looking;
   cam.pitch=inside?-.089:route.kind==='air'?-.39:-.015;
   cam.zoom=inside?(portrait ? .76 : 1.086):1

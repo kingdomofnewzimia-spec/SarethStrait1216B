@@ -33,7 +33,6 @@ def test_cabin_faces():
                 if (!gl.getProgramParameter(p,gl.LINK_STATUS)) throw Error(gl.getProgramInfoLog(p));
                 gl.useProgram(p);
                 const loc = name => gl.getUniformLocation(p, name);
-                gl.uniform2f(loc('course'), 0, -1);
                 const backgrounds = {
                     windowWall: [0,255,0], entryWall: [120,20,20], leftWall: [30,110,150],
                     rightWall: [140,100,70], finishes: [90,70,60]
@@ -49,12 +48,13 @@ def test_cabin_faces():
                 gl.enable(gl.BLEND);
                 gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);
                 const result = {};
-                for (const mode of ['train', 'air', 'ferry']) {
+                for (const [mode, course] of [['train', 0], ['air', 1.25], ['ferry', -2.6]]) {
+                    gl.uniform2f(loc('course'), Math.sin(course), -Math.cos(course));
                     gl.uniform1f(loc('rail'), +(mode === 'train'));
                     gl.uniform1f(loc('air'), +(mode === 'air'));
                     const faces = [];
                     for (let i=0; i<6; i++) {
-                        const yaw = i * Math.PI/2;
+                        const yaw = course + i * Math.PI/2;
                         gl.uniform2f(loc('fwd'), Math.sin(yaw), -Math.cos(yaw));
                         gl.uniform2f(loc('tilt'), +(i<4), i===4 ? 1 : i===5 ? -1 : 0);
                         gl.clear(gl.COLOR_BUFFER_BIT);
@@ -68,10 +68,10 @@ def test_cabin_faces():
                 if (gl.getError() !== gl.NO_ERROR) throw Error('WebGL draw failed');
                 return result;
             }""", [shader("common"), shader("quad"), shader("cabinFrag")])
-            # Only the window can reveal the magenta landscape underneath.
+            # Only the right-hand side can reveal the magenta landscape on any heading.
             for mode, faces in views.items():
                 openings = [i for i, rgb in enumerate(faces) if rgb == [255, 0, 255]]
-                assert openings == ([1] if mode == "train" else [0]), (mode, faces)
+                assert openings == [1], (mode, faces)
                 assert len(set(map(tuple, faces[:4]))) == 4, (mode, faces)
         finally:
             browser.close()
