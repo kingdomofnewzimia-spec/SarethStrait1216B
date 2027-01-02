@@ -90,6 +90,29 @@ def test_first_person():
             page.wait_for_function("mapLoaded && !document.body.dataset.surface && ReliefMap.active()")
             page.set_viewport_size({"width": 390, "height": 844})
             js("showPortLedger(false)")
+            def interrupt():
+                js("""() => {
+                    const tr=state.travel
+                    tr.opportunity={at:travelProgress(),outlaw:true,title:'Passing cargo',
+                        mode:'ferry',near:tr.from,route:tr.from+' to '+tr.to,body:'A trader passes.',
+                        options:[{label:'Continue',desc:'Pass by.',effect:{}}]}
+                    showTravelIncidentModal(tr.opportunity)
+                }""")
+                page.wait_for_selector('#incidentModal:not(.hidden)')
+                assert not js("PassageWorld.cinematic()")
+                assert not page.locator('#landscapeView').is_visible()
+                page.tap('[data-incident-choice="0"]')
+                page.wait_for_selector('#incidentModal.hidden', state="attached")
+                assert js("state.travel.opportunity.resolved")
+
+            page.keyboard.press("j")
+            page.wait_for_function("PassageWorld.cinematic()")
+            interrupt()
+            page.wait_for_function("PassageWorld.cinematic() && !el('voyageHud').hidden")
+            page.keyboard.press("Escape")
+            interrupt()
+            assert not js("PassageWorld.cinematic()")
+            print("Cinematic event recovery and manual exit passed", flush=True)
             page.tap("#firstPerson")
             page.wait_for_function(ready)
             assert view.locator("#place").inner_text() == "Ferry"
@@ -98,6 +121,11 @@ def test_first_person():
             expect_cabin("")
             view.locator("#cabin").tap()
             expect_cabin("ferry")
+            js("window.originalView=el('landscapeView')")
+            interrupt()
+            page.wait_for_function("el('landscapeView')===originalView && !originalView.hidden")
+            expect_cabin("ferry")
+            print("First-person camera retained across an encounter", flush=True)
             assert view.locator("#progress").is_disabled()
             assert view.locator("#switch").is_disabled()
             assert abs(float(view.locator("#progress").input_value()) - js("travelProgress()")) < .01
