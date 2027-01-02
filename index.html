@@ -22089,7 +22089,8 @@ void main(){
  vec2 p=pos.xy;
  if(any(lessThan(p,vec2(0)))||any(greaterThan(p,world)))discard;
  vec3 delta=pos-eye,ray=normalize(delta);float d=length(delta);
- float coastDist=coast(p);
+ vec2 bank=textureLod(shore,p/world,0.).rg;
+ float coastDist=(128.-bank.r*255.)/7.5;
  float water=1.-smoothstep(-.09,.06,coastDist);
  if(mirror<0.&&coastDist<0.)discard;
  vec4 b=texture(grain,p*.0128);
@@ -22113,6 +22114,12 @@ void main(){
  earth=mix(earth,vec3(.184,.257,.093)+.073*fine.g,turf*fertility*(1.-dry)*.62);
  float grove=(1.-smoothstep(4.,9.,pos.z))*smoothstep(.8,2.3,coastDist)*smoothstep(6.,32.,d)*smoothstep(.31,.655,crack.g+.23*blot-.1);
  earth=mix(earth,vec3(.076,.19,.128)+stone.g*.109,grove*.95);
+ if(bank.g>0.){
+  float litter=smoothstep(.21,.77,rough.g*.75+fine.g*.36+fleck*.48);
+  vec3 copper=mix(vec3(.29,.122,.045),vec3(.596,.327,.093),litter);
+  vec3 crown=mix(vec3(.38,.061,.027),vec3(.776,.432,.072),smoothstep(.22,.79,crack.r+fleck*.55));
+  earth=mix(earth,mix(copper,crown,grove),bank.g*.9*(1.-smoothstep(6.9,9.,pos.z)));
+ }
  vec3 bare=mix(vec3(.217,.221,.225),vec3(.55,.505,.439),smoothstep(.15,.89,b.g+rough.g*.37));
  bare*=.57+.53*crack.g+.38*stone.g;
  earth=mix(earth,bare,loose);
@@ -22161,6 +22168,8 @@ void main(){
 }`;
 const treeVert=common+`
 layout(location=0) in vec4 instance;
+layout(location=1) in float autumn;
+flat out float season;
 out vec2 uv;
 out vec3 tint;
 out float fog;
@@ -22193,11 +22202,12 @@ void main(){
  vec3 daylight=mix(vec3(.65,.735,.82),vec3(1.14,1.09,.93),lit);
  tint=daylight*(.84+.29*seed)*mix(.68,1.09,corner.y)*(1.-storm*.24);
  if(!tree)tint*=mix(.51,tuft?.73:1.,corner.y);
+ season=autumn;
  baseFade=tree?1.:corner.y*3.1-.41;
  fog=dist;
 }`;
 const treeFrag=common+`
-in vec2 uv;in vec3 tint;in float fog;in float baseFade;out vec4 frag;
+in vec2 uv;in vec3 tint;in float fog;in float baseFade;flat in float season;out vec4 frag;
 void main(){
  vec4 c=texture(foliage,uv,-.35);
  float edge=clamp(fwidth(c.a)*.43,.045,.19);
@@ -22207,6 +22217,25 @@ void main(){
  float coverage=smoothstep(.46-edge,.46+edge,alpha)*smoothstep(-.22,.64,baseFade);
  if(coverage<.12)discard;
  vec3 leaf=c.rgb/c.a;
+ if(season>0.){
+  // Use leaf chroma as the mask so bark, white birch trunks and deep shadows stay natural.
+  float foliageMask=smoothstep(.013,.086,leaf.g-leaf.b)*smoothstep(-.132,-.014,leaf.g-leaf.r+.037);
+  bool crown=uv.y<.6666667;
+  // Fade the treatment near the exposed lower trunk without dulling low branches.
+  if(crown){
+   vec2 tile=fract(uv*vec2(4.,6.));
+   float trunk=(1.-smoothstep(.055,.24,abs(tile.x-.5)))*smoothstep(.53,.77,tile.y);
+   foliageMask*=1.-trunk;
+  }
+  float light=dot(leaf,vec3(.23,.69,.08));
+  light*=crown?1.:.77;
+  light-=.37*max(0.,light-.41);
+  float key=clamp(season+.31*(leaf.r-leaf.g)+.23*(light-.3),0.,1.);
+  vec3 pigment=mix(vec3(1.8,.31,.14),vec3(1.96,.79,.12),smoothstep(.22,.61,key));
+  pigment=mix(pigment,vec3(1.83,1.28,.195),smoothstep(.61,.88,key));
+  vec3 colour=light*pigment+vec3(.08,.18,.17)*light*light;
+  leaf=mix(leaf,colour,foliageMask);
+ }
  leaf=mix(leaf,vec3(dot(leaf,vec3(.25,.62,.13))),.11);
  frag=vec4(grade(mist(leaf*tint,fog,vec3(fwd,0.))),coverage);
 }`;
@@ -22342,7 +22371,7 @@ const habitat={
  nsj:[.48,.69,[fir,birch,birch,pine],[fern,heather,grass,grass,rock]],
  morovian_highlands:[.49,.77,[pine,fir,fir,larch,pine,birch],[heather,grass,grass,fern,berry,rock]],
  snowholme:[.38,.61,[fir,pine,fir,larch],[heather,grass,sage,berry,rock]],
- gloom:[.88,.98,[oak,oak,beech,beech,birch,maple,alder],[fern,fern,fern,berry,berry,grass,grass,rock]],
+ gloom:[.95,.98,[oak,oak,beech,beech,birch,maple,maple,alder],[fern,fern,fern,berry,berry,grass,grass,rock]],
  plains:[.16,.84,[oak,oak,birch,poplar,beech],[grass,grass,grass,straw,straw,berry,heather]],
  ouriana:[.58,.87,[oak,poplar,beech,pine,cypress],[fern,grass,grass,berry,heather]],
  odiferae:[.59,.96,[alder,willow,alder,poplar,birch],[fern,grass,grass,fern,berry,reed]],
@@ -22366,6 +22395,37 @@ function districtAt(x,y,r){
  }
  return Math.sqrt(d2)-Math.sqrt(d1)<r*12-6?b:a
 }
+// Everamber's leaf colours belong to the stand, independent of the light or camera.
+// Reserve a few green crowns, and leave stones and the occasional fir untouched.
+function autumnTone(id,seed){
+ if(id===rock||id===spruce||id===fir||id===pine||seed<.023)return 0;
+ if(id===birch)return .78+.22*seed;
+ if(id===maple)return .06+.34*seed;
+ if(id>=fern)return .32+.68*seed;
+ return seed
+}
+// Preserve the exact shoreline in red. Green carries a softly blended woodland
+// mask for the distant hills and litter under the trees, using the same districts.
+function shoreAndWoods(banks){
+ const pixels=new Uint8Array(W*H*2),step=5;
+ const row=new Float32Array(Math.ceil(W/step)+1),next=new Float32Array(row.length);
+ function sample(line,y){
+  for(let i=0;i<line.length;i++)line[i]=districtAt(i*step,y,.5)==='gloom'?255:0
+ }
+ sample(row,0);
+ for(let y=0;y<H;y++){
+  if(y%step===0){
+   if(y)row.set(next);
+   sample(next,y+step)
+  }
+  for(let x=0;x<W;x++){
+   const i=y*W+x,k=Math.floor(x/step),f=x%step/step;
+   pixels[i*2]=banks[i];
+   pixels[i*2+1]=mix(mix(row[k],row[k+1],f),mix(next[k],next[k+1],f),y%step/step)
+  }
+ }
+ return pixels
+}
 function growStands(x,y,clear,emit,aerial=false){
  for(let iy=Math.floor(y)-39;iy<=y+39;iy++)for(let ix=Math.floor(x)-39;ix<=x+39;ix++){
   const X=ix+.5,Y=iy+.5,d2=(X-x)**2+(Y-y)**2;
@@ -22374,6 +22434,7 @@ function growStands(x,y,clear,emit,aerial=false){
   rand();
   const region=districtAt(X,Y,rand()),[density,cover,trees,low]=habitat[region]||habitat.plains;
   const patch=Math.sin(X*.46+Math.cos(Y*.6))+Math.cos(Y*.5+X*.26)+.54*Math.sin(Y*1.3-X*.89);
+  const everamber=region==='gloom';
   const basin=region==='desert_basin',marsh=region==='haifan_wetland'||region==='odiferae';
   const cold=region==='snowholme'||region==='normark'||region==='nsj'||region==='caledonia';
   const slope=Math.max(Math.abs(terrain(X+.4,Y)-terrain(X-.4,Y)),Math.abs(terrain(X,Y+.4)-terrain(X,Y-.4)));
@@ -22392,7 +22453,7 @@ function growStands(x,y,clear,emit,aerial=false){
    if(z>line+1||chance>probability*clamp((line-z)/(tree?2.1:1)+(tree?0:1)))continue;
    let pool=tree?trees:low;
    if(z>line-1.65||!tree&&slope>.51)pool=tree?alpine:scree;
-   else if(z>line-2.8&&!basin)pool=tree?upland:tundra;
+   else if(z>line-2.8&&!basin&&!everamber)pool=tree?upland:tundra;
    else if(water){
     if(tree&&basin)pool=oasis;
     else if(tree&&wet&&region!=='southern_coast')pool=gallery;
@@ -22402,7 +22463,8 @@ function growStands(x,y,clear,emit,aerial=false){
    if(id===reed&&bank>3.5)continue;
    const h=adultHeight[id]*(.49+.73*size)*(tree?clamp((line-z)*.47,.45,1):1);
    if(!clear(px,py,tree?Math.min(.34,h*.25):.035))continue;
-   emit(px,py,h,id+tone*.999,tree);
+   const autumn=everamber?autumnTone(id,(tone*13.27+size*3.91)%1):0;
+   emit(px,py,h,id+tone*.999,tree,autumn);
    // Small clumps share their parent's habitat but have a shorter draw distance.
    // Keep their randomness independent of the next tree, even beside a bend.
    if(tree||d2>12*12||z>line-.8||slope>.46||id===rock)continue;
@@ -22411,7 +22473,7 @@ function growStands(x,y,clear,emit,aerial=false){
    for(let n=0;n<3;n++){
     const a=px+(scatter()-.5)*.49,b=py+(scatter()-.5)*.49,t=scatter();
     if(a>=0&&b>=0&&a<W&&b<H&&coast(a,b)>.09&&clear(a,b,.016))
-     emit(a,b,.023+.048*t,24+tuft+t*.999,false)
+     emit(a,b,.023+.048*t,24+tuft+t*.999,false,everamber?.48+t*.51:0)
    }
   }
  }
@@ -22574,12 +22636,11 @@ function engine(){
   gl.texParameteri(T,gl.TEXTURE_WRAP_T,i===3?gl.REPEAT:gl.CLAMP_TO_EDGE);
   gl.texParameteri(T,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
   gl.texParameteri(T,gl.TEXTURE_MIN_FILTER,i===4?gl.LINEAR:gl.LINEAR_MIPMAP_LINEAR);
-  const single=i<=1;
-  if(w)gl.texImage2D(T,0,single?gl.R8:gl.RGBA8,w,h,0,single?gl.RED:gl.RGBA,gl.UNSIGNED_BYTE,data);
+  if(w)gl.texImage2D(T,0,i===0?gl.R8:i===1?gl.RG8:gl.RGBA8,w,h,0,i===0?gl.RED:i===1?gl.RG:gl.RGBA,gl.UNSIGNED_BYTE,data);
   else gl.texImage2D(T,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,data);
   if(i!==4)gl.generateMipmap(T)
  }
- upload(0,heights,W*2,H*2);upload(1,banks,W,H);upload(2,photo);upload(3,noiseMap(),512,512);gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL,true);upload(6,foliageAtlas);gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL,false);
+ upload(0,heights,W*2,H*2);upload(1,shoreAndWoods(banks),W,H);upload(2,photo);upload(3,noiseMap(),512,512);gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL,true);upload(6,foliageAtlas);gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL,false);
  // Keep just the equipped animal on the GPU. A failed image must never
  // prevent the landscape from drawing or make the previous mount appear.
  let mounted,pending,unavailable;
@@ -22668,7 +22729,8 @@ function engine(){
  gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,new Uint32Array(idx),gl.STATIC_DRAW);
  let flora=gl.createVertexArray(),instances=gl.createBuffer(),count=0;
  gl.bindVertexArray(flora);gl.bindBuffer(gl.ARRAY_BUFFER,instances);
- gl.enableVertexAttribArray(0);gl.vertexAttribPointer(0,4,gl.FLOAT,false,0,0);gl.vertexAttribDivisor(0,1);
+ gl.enableVertexAttribArray(0);gl.vertexAttribPointer(0,4,gl.FLOAT,false,20,0);gl.vertexAttribDivisor(0,1);
+ gl.enableVertexAttribArray(1);gl.vertexAttribPointer(1,1,gl.FLOAT,false,20,16);gl.vertexAttribDivisor(1,1);
  gl.bindVertexArray(null);
  const trail=document.createElement('canvas');trail.width=trail.height=1536;
  let focus=[0,0,1/64,0],last=null;
@@ -22716,12 +22778,12 @@ function engine(){
    const at=(v*1536+u)*4,dx=m*4,dy=dx*1536;
    return mask[at]<=32&&mask[at-dx]<=32&&mask[at+dx]<=32&&mask[at-dy]<=32&&mask[at+dy]<=32
   }
-  growStands(x,y,clear,(px,py,h,id,tree)=>{
+  growStands(x,y,clear,(px,py,h,id,tree,autumn)=>{
    if(id<24&&h>.065)stamp(px,py,h,tree);
-   result.push(px,py,h,id)
+   result.push(px,py,h,id,autumn)
   },route.kind==='air')
   g.globalCompositeOperation="source-over";upload(5,trail);
-  gl.bindBuffer(gl.ARRAY_BUFFER,instances);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(result),gl.DYNAMIC_DRAW);count=result.length/4
+  gl.bindBuffer(gl.ARRAY_BUFFER,instances);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(result),gl.DYNAMIC_DRAW);count=result.length/5
  }
  function draw(cam,route,skyMode,t,aboard,busy){
   const riding=aboard&&route.kind==='ride'&&mount.back!==unavailable;

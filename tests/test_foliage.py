@@ -17,10 +17,10 @@ def test_foliage():
         districts[0][2] = region;
         const out = [];
         const clear = (x,y,r) => Math.abs(y-500) > .4+r;
-        growStands(500+offset,500,clear,(x,y,h,id,tree) => {
+        growStands(500+offset,500,clear,(x,y,h,id,tree,autumn) => {
             assert(Math.abs(y-500) > .4);
             assert(h>0 && id>=0 && id<48);
-            out.push({x,y,h,species:Math.floor(id)%24,tree});
+            out.push({x,y,h,species:Math.floor(id)%24,tree,autumn});
         }, aerial);
         return out;
     }
@@ -30,6 +30,23 @@ def test_foliage():
     assert(trees(forest).length > 3*trees(open).length);
     assert(trees(open).length > trees(dry).length);
     assert(has(forest,oak) && has(forest,fern) && !has(forest,palm));
+    const canopy = trees(forest);
+    const fraction = fn => canopy.filter(p=>fn(p.autumn)).length / canopy.length;
+    assert(fraction(t=>t>0)>.95);
+    assert(fraction(t=>t>0 && t<.36)>.2);
+    assert(fraction(t=>t>=.36 && t<.74)>.2);
+    assert(fraction(t=>t>=.74)>.2);
+    assert(forest.every(p=>p.species!==rock || p.autumn===0));
+    assert(open.concat(dry).every(p=>p.autumn===0));
+    // The additional ground colour channel must never change a bank distance.
+    const banks = Uint8Array.from({length:W*H},(_,i)=>i%256);
+    districts[0][2]='gloom';
+    districts.push([800,500,'plains']);
+    const packed = shoreAndWoods(banks);
+    assert(banks.every((v,i)=>packed[2*i]===v));
+    assert.equal(packed[2*(500*W+500)+1],255);
+    assert.equal(packed[2*(500*W+800)+1],0);
+    districts.pop();
     assert(has(dry,thorn) && has(dry,sage) && !has(dry,reed) && !has(dry,date));
     assert(has(sample('southern_coast'),palm));
     assert(has(sample('normark'),fir));
