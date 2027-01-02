@@ -24,6 +24,7 @@ def test_first_person():
             page.click(".seaMenu .gilded")
             page.click("#startNew")
             page.select_option("#appStart", "Neshavur")
+            page.evaluate("selectedMountIndex=27;el('appMountName').value='Reed'")
             page.click("#appSubmit")
             page.click("[data-file-letter]")
             page.wait_for_function("mapLoaded && !document.body.dataset.surface && ReliefMap.active()")
@@ -31,18 +32,27 @@ def test_first_person():
             js("showPortLedger(false);state.hour=10;refresh()")
             view = page.frame_locator("#landscapeView")
             ready = "el('landscapeView')?.contentDocument?.getElementById('loading')?.hidden"
+            def expect_mount(key):
+                page.wait_for_function(
+                    """key => document.getElementById('landscapeView')?.contentDocument
+                        ?.body.dataset.mount === key""", arg=key)
+
             def expect_cabin(kind):
                 page.wait_for_function(
                     """kind => document.getElementById('landscapeView')?.contentDocument
                         ?.body.dataset.cabin === kind""", arg=kind)
                 assert view.locator("#cabin").inner_text() == ("Outside" if kind else "Cabin")
+                expect_mount("")
 
             page.click("#firstPerson")
             page.wait_for_function(ready)
             assert view.locator("#place").inner_text() == "Neshavur"
+            expect_mount("")
             view.locator("#play").click()
             view.locator("#choices button").nth(1).click()
             assert view.locator("#place").inner_text() == "Orsavel Highlands"
+            expect_mount("starter-27")
+            assert view.locator("#mode").inner_text() == "REED"
             assert view.locator("#cabin").is_hidden()
             view.locator("#next").click()
             expect_cabin("ferry")
@@ -64,6 +74,7 @@ def test_first_person():
 
             # Load the actual ferry geometry partway through a slow passage.
             js("""() => {
+                equipStableMount(27)
                 const from=state.location,to='Urdavel',plan=playerPlan(from,to,'ferry')
                 state.travel={...plan,from,to,mode:'ferry',hrs:quotePlan(plan).hrs,
                     animMs:4000000,start:performance.now()-1820000,clockProgress:.455}
@@ -97,13 +108,18 @@ def test_first_person():
             js("""() => {
                 const tr=state.travel, a=ROUTES.find(l=>l.key==='R24')
                 const legs=[{mode:'railroad',points:a.alignment,km:55},
+                            {mode:'highway',points:[[276,197],[270,195],[265,196]],km:2},
                             {mode:'skybridge',points:[[263,243],[95,593]],km:120}]
-                Object.assign(tr,{legs,km:175,hrs:2,clockProgress:.23,start:performance.now()-tr.animMs*.23})
+                Object.assign(tr,{legs,km:177,hrs:3,clockProgress:.23,start:performance.now()-tr.animMs*.23})
             }""")
             page.keyboard.press("v")
             page.wait_for_function(ready)
             assert view.locator("#place").inner_text() == "Railway"
             expect_cabin("train")
+            js("state.travel.start=performance.now()-state.travel.animMs*.5")
+            expect_mount("stable-27")
+            assert view.locator("#mode").text_content() == "Teal Dwarf Woolly Mammoth"
+            assert view.locator("#cabin").is_hidden()
             js("state.travel.start=performance.now()-state.travel.animMs*.72")
             page.wait_for_function("el('landscapeView')?.contentDocument?.getElementById('place').textContent==='Zeppelin'")
             expect_cabin("air")
