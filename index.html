@@ -3858,7 +3858,9 @@ const moving=chartPrefs.movingSun&&chartPrefs.sunCycle;
 const {rise,set}=daylightSchedule();
 const smooth=x=>{x=Math.min(1,Math.max(0,x));return x*x*(3-2*x)};
 const altitude=Math.min(m-rise,set-m);
-const night=chartPrefs.sunCycle?smooth((60-altitude)/120)*chartPrefs.night/100*(.95+.05*Math.cos(deliveryDate()*Math.PI/14)):0;
+// The night shading preference controls the landscape exposure, not the stars.
+const darkness=chartPrefs.sunCycle?smooth((60-altitude)/120):0;
+const night=darkness*chartPrefs.night/100*(.95+.05*Math.cos(deliveryDate()*Math.PI/14));
 const twilight=chartPrefs.sunCycle?smooth(1-Math.abs(altitude)/100):0;
 const dawn=chartPrefs.sunCycle?smooth(1-Math.abs(m-rise)/180):0;
 // Bearings run clockwise from north. Map y increases to the south.
@@ -3866,7 +3868,7 @@ const dawn=chartPrefs.sunCycle?smooth(1-Math.abs(m-rise)/180):0;
 const phase=altitude>=0?(m-rise)/(set-rise):1-smooth(((m<rise?m+1440:m)-set)/(1440-set+rise));
 const azimuth=moving?225-90*phase:chartPrefs.lighting;
 const a=azimuth*Math.PI/180;
-return {night,twilight,dawn,moving,azimuth,sunX:Math.sin(a),sunY:-Math.cos(a)};
+return {night,darkness,twilight,dawn,moving,azimuth,sunX:Math.sin(a),sunY:-Math.cos(a)};
 }
 function syncStraitClock(){
 const date=dateText(),account=el('dateReadout'),clock=el('systemReadout');
@@ -21765,7 +21767,7 @@ precision highp float;
 precision highp sampler2D;
 uniform vec3 eye,sun;
 uniform vec2 fwd,lens,tilt,size;
-uniform float night,mirror,time,amber,storm,rail,air;
+uniform float night,darkness,mirror,time,amber,storm,rail,air;
 uniform vec4 path;
 // Falling rain, snow, dust and wind. Damp ground, snow cover, mist and sand haze.
 uniform vec4 events,weatherGround,weatherSky,strike;
@@ -22185,6 +22187,43 @@ void main(){
  frag=vec4(color,weight*opacity*density/(1.+.27*depth));
 }`;
 
+const starVert=common+`
+layout(location=0) in vec3 direction;
+layout(location=1) in vec3 traits;
+out vec3 radiance;
+out float footprint;
+void main(){
+ float power=traits.x;
+ float bright=smoothstep(1.06,1.49,power);
+ float daylight=.143*bright*(1.-smoothstep(.32,.94,dot(direction,sun)));
+ float dusk=max(darkness,amber*.48);
+ float visibility=mix(daylight,1.,pow(dusk,mix(2.85,.95,bright)));
+ float front=dot(direction.xy,fwd),up=direction.z*mirror;
+ float z=front*tilt.x+up*tilt.y;
+ if(z<=0.||visibility<.002){
+  gl_PointSize=1.;gl_Position=vec4(2.,2.,2.,1.);return;
+ }
+ gl_Position=vec4(dot(direction.xy,right())/lens.x,(up*tilt.x-front*tilt.y)/lens.y,0.,z);
+ float scale=clamp(sqrt(size.y/760.)*pow(.63/lens.y,.32),.8,1.68);
+ float core=(.59+.61*power+.19*bright)*scale;
+ footprint=bright>.01?6.:power>.49?4.:2.45;
+ gl_PointSize=2.*core*footprint;
+ vec3 tint=mix(vec3(.67,.8,1.),vec3(1.,.979,.91),smoothstep(.12,.68,traits.y));
+ tint=mix(tint,vec3(1.,.693,.43),smoothstep(.74,1.,traits.y));
+ float pulse=1.+(.038+.09*exp(-direction.z*6.))*sin(time*(1.16+traits.z*1.3)+traits.z*94.);
+ radiance=tint*power*visibility*pulse*(1.19+bright*.11);
+}`;
+const starFrag=common+`
+in vec3 radiance;
+in float footprint;
+out vec4 frag;
+void main(){
+ vec2 d=(gl_PointCoord-.5)*2.*footprint;
+ float r2=dot(d,d);
+ float light=exp(-1.14*r2)+.136*exp(-.177*r2);
+ if(footprint>5.)light+=.055*exp(-.067*r2);
+ frag=vec4(radiance*light,0.);
+}`;
 const skyFrag=common+`
 in vec2 uv;out vec4 frag;
 float bank(vec2 p){
@@ -22200,15 +22239,15 @@ void main(){
  zenith=mix(zenith,vec3(.188,.245,.304),storm);
  vec3 col=mix(horizon(),zenith,1.-exp(-3.15*h));
  vec3 glow=vec3(1.,.85,.54)*(.18*pow(l,5.)+.38*pow(l,55.)+.63*pow(l,380.));
- col+=glow*(1.-storm)*(1.-night);
+ col+=glow*(1.-storm)*(1.-darkness);
  vec2 p=dir.xy/(.095+h)*9.+vec2(time*.09,0.);
  float vapour=bank(p);
  float thickness=smoothstep(.475-.19*storm,.686-.12*storm,vapour)*smoothstep(0.,.16,h);
  float lit=clamp(.78+(vapour-bank(p+sun.xy*1.29))*2.3-(vapour-.49)*1.26,.05,1.);
  vec3 cloud=mix(vec3(.43,.51,.604),vec3(1.08,1.055,1.)-vec3(.0,.22,.41)*amber,lit);
- cloud+=glow*.65;
+ cloud+=glow*.65*(1.-darkness);
  cloud*=1.-storm*.51;
- col+=smoothstep(.99982,.99991,l)*vec3(2.,1.7,1.4)*(1.-storm)*(1.-night);
+ col+=smoothstep(.99982,.99991,l)*vec3(2.,1.7,1.4)*(1.-storm)*(1.-darkness);
  float opacity=weatherSky.y;
  thickness=1.-pow(max(.0001,1.-thickness),opacity);
  col=mix(col,cloud,thickness*min(opacity*2.,1.));
@@ -22224,7 +22263,30 @@ void main(){
   float light=.84*pow(face,7.)+line*face*face*3.*(1.-smoothstep(.25,.42,h))*(1.-smoothstep(2.5,3.,strike.w));
   col+=vec3(.7,.81,1.)*light*strike.y;
  }
- frag=vec4(grade(col),1.);
+ float veil=thickness*min(opacity*2.,1.);
+ float transmission=smoothstep(.009,.108,h)*(1.-veil)*(1.-veil);
+ transmission*=1.-smoothstep(.03,.78,storm+weatherGround.w+.63*weatherGround.z);
+ transmission*=1.-.84*strike.y;
+ vec3 skyColor=grade(col);
+ if(darkness>0.){
+  // Night airglow fades toward the zenith. The faint unresolved cluster
+  // shares the orientation of the catalogue and stays fixed as clouds pass.
+  vec3 dark=mix(vec3(.14,.211,.292),vec3(.009,.018,.066),1.-exp(-5.7*h));
+  dark+=vec3(.07,.066,.08)*(1.-night);
+  dark+=vec3(.102,.128,.15)*veil*(.52+lit*.81);
+  float obscured=sat(storm+weatherGround.z+weatherGround.w);
+  dark=mix(dark,skyColor,.13+.87*obscured);
+  dark+=strike.y*vec3(.42,.53,.71);
+  skyColor=mix(skyColor,dark,darkness*darkness);
+  if(transmission>.001){
+   vec2 st=vec2(dot(dir,vec3(.29,-.94,.052)),dir.z+.14*dir.x);
+   float n=bank(st*89.+151.);
+   float band=dot(dir,normalize(vec3(.354,-.19,1.)))+.11*(n-.5);
+   float dust=exp(-band*band*41.)*(.18+smoothstep(.37,.72,n));
+   skyColor+=vec3(.092,.088,.133)*dust*transmission*darkness*darkness;
+  }
+ }
+ frag=vec4(skyColor,transmission);
 }`;
 const landVert=common+`
 out vec3 pos;
@@ -22527,6 +22589,35 @@ void main(){
 const $=s=>document.getElementById(s),W=1402,H=1122,PI=Math.PI,rad=PI/180;
 const clamp=(a,b=0,c=1)=>Math.max(b,Math.min(c,a)),mix=(a,b,f)=>a+(b-a)*f;
 const noiseSeed=n=>()=>((n=Math.imul(n,1664525)+1013904223>>>0)/4294967296);
+// A single repeatable celestial hemisphere. The same directions are projected
+// into the direct and reflected views, with no parallax as the observer moves.
+function starCatalogue(){
+ const rand=noiseSeed(517139),data=[];
+ const gaussian=()=>Math.sqrt(-2*Math.log(1-rand()))*Math.cos(2*PI*rand());
+ function add(bearing,altitude,flux){
+  if(altitude<=0)return;
+  const r=Math.cos(altitude);
+  data.push(Math.sin(bearing)*r,-Math.cos(bearing)*r,Math.sin(altitude),flux,rand(),rand())
+ }
+ // Mostly dim suns, with a small tail of very luminous neighbours.
+ for(let i=0;i<8100;i++)add(2*PI*rand(),Math.asin(rand()),.126+.486*rand()**3+1.16*rand()**15);
+ // A tilted swathe of unresolved light with knots of fainter stars.
+ for(let i=0;i<6200;i++){
+  const a=2*PI*rand(),el=Math.atan(-.354*Math.sin(a)-.19*Math.cos(a));
+  add(a,el+gaussian()*(.032+.15*rand()),.086+.492*rand()**4)
+ }
+ // Open groups have a compact centre and a loose halo. Vary the angular
+ // extent and richness separately so groups have distinct silhouettes.
+ for(let j=0;j<38;j++){
+  const a=j===0?4.72:2*PI*rand(),el=j===0?.31:.12+.97*rand();
+  const radius=.016+.072*rand(),count=j===0?475:26+Math.floor(214*rand()**2);
+  for(let i=0;i<count;i++){
+   const width=radius*(.19+1.62*rand()**2);
+   add(a+gaussian()*width/Math.cos(el),el+gaussian()*width,.093+.84*rand()**7)
+  }
+ }
+ return new Float32Array(data)
+}
 function noiseMap(){
  const rand=noiseSeed(826),arr=new Uint8Array(512*512*4);
  const fields=[8,16,32,64,128,256,512].map(n=>Float32Array.from({length:n*n},rand));
@@ -22785,11 +22876,12 @@ function engine(){
   if(!gl.getProgramParameter(p,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(p));
   gl.useProgram(p);
   ['elev','shore','atlas','grain','reflection','track','foliage','windowWall','entryWall','leftWall','rightWall','finishes','mountArt','canopySilk','canopyFringe','backArt'].forEach((name,i)=>gl.uniform1i(gl.getUniformLocation(p,name),i));
-  let loc={};for(let key of ['events','weatherGround','weatherSky','strike','strength','phase','eye','fwd','tilt','sun','time','size','lens','mirror','night','amber','storm','grid','path','rail','air','course','fit','coat','trim','stride','tone','rigging','overhead','covered','shoulder'])loc[key]=gl.getUniformLocation(p,key);
+  let loc={};for(let key of ['darkness','events','weatherGround','weatherSky','strike','strength','phase','eye','fwd','tilt','sun','time','size','lens','mirror','night','amber','storm','grid','path','rail','air','course','fit','coat','trim','stride','tone','rigging','overhead','covered','shoulder'])loc[key]=gl.getUniformLocation(p,key);
   return {p,loc}
  }
  let sky=program(quad,skyFrag),land=program(landVert,landFrag),trees=program(treeVert,treeFrag);
  const falling=program(fallVert,fallFrag);
+ const starlight=program(starVert,starFrag),stars=hardware(starCatalogue());
  const rig=program(fittingVert,fittingFrag),parts=fittings();
  const cabin=program(quad,cabinFrag),saddle=program(quad,saddleFrag);
  function hardware(verts){
@@ -22994,21 +23086,28 @@ function engine(){
   const fy=(high ? .55 : clamp(.865*h/w,.485,.85))*cam.zoom;
   function scene(m){
    gl.viewport(0,0,m>0?w:rw,m>0?h:rh);
-   gl.clearColor(.52,.68,.79,1);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
+   gl.clearColor(0,0,0,1);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
    const use=({p,loc:l})=>{
     gl.useProgram(p);gl.uniform3f(l.eye,x,y,z);gl.uniform2f(l.fwd,Math.sin(yaw),-Math.cos(yaw));
     gl.uniform2f(l.tilt,Math.cos(pitch),Math.sin(pitch));gl.uniform2f(l.lens,fy*w/h,fy);
     gl.uniform2f(l.size,w,h);gl.uniform2f(l.grid,cols,rows);
-    gl.uniform1f(l.mirror,m);gl.uniform1f(l.time,reducedMotion&&p===trees.p?0:t);
+    gl.uniform1f(l.mirror,m);gl.uniform1f(l.time,reducedMotion&&(p===trees.p||p===starlight.p)?0:t);
     let [a,e,warm,gloom]=skyMode;
     gl.uniform3f(l.sun,Math.sin(a*rad)*Math.cos(e*rad),-Math.cos(a*rad)*Math.cos(e*rad),Math.sin(e*rad));
-    gl.uniform1f(l.night,skyMode[4]||0);gl.uniform1f(l.amber,warm);gl.uniform1f(l.storm,Math.max(gloom,wx.sky[0]));
+    gl.uniform1f(l.darkness,skyMode[5]||0);gl.uniform1f(l.night,skyMode[4]||0);gl.uniform1f(l.amber,warm);gl.uniform1f(l.storm,Math.max(gloom,wx.sky[0]));
     gl.uniform4fv(l.events,wx.events);gl.uniform4fv(l.weatherGround,wx.ground);
     gl.uniform4fv(l.weatherSky,wx.sky);gl.uniform4fv(l.strike,wx.flash);
     gl.uniform4fv(l.path,focus);gl.uniform1f(l.rail,+(route.kind==='train'));
    };
    gl.disable(gl.DEPTH_TEST);gl.bindVertexArray(null);
-   use(sky);gl.drawArrays(gl.TRIANGLES,0,3);gl.enable(gl.DEPTH_TEST);
+   // Accumulate starlight, then use sky alpha as atmospheric transmission.
+   // Opaque terrain and the cabin walls are drawn over both passes.
+   gl.enable(gl.BLEND);gl.blendFunc(gl.ONE,gl.ONE);
+   use(starlight);gl.bindVertexArray(stars.vao);
+   gl.drawArrays(gl.POINTS,0,stars.n);
+   gl.bindVertexArray(null);gl.blendFuncSeparate(gl.ONE,gl.SRC_ALPHA,gl.ZERO,gl.ONE);
+   use(sky);gl.drawArrays(gl.TRIANGLES,0,3);
+   gl.disable(gl.BLEND);gl.enable(gl.DEPTH_TEST);
    use(land);gl.bindVertexArray(grid);gl.drawElements(gl.TRIANGLES,idx.length,gl.UNSIGNED_INT,0);
    if(m>0&&(route.kind==='train'||(aboard&&!inside&&route.kind==='ferry'))){
     let obj=route.kind==='train'?railway:boat;
@@ -23076,7 +23175,7 @@ const routes=[
  {title:'Torveska Road',area:'Drevik • Torveska',label:'Through the foothills',kind:'ride',start:.44,points:lines.H69.slice(36,74)}
 ];
 const modes={ride:'Mounted',train:'Railway',air:'Zeppelin',ferry:'Ferry',free:'Free look'};
-const lights={'Local sky':[166,52,0,0],'Morning':[121,24,.28,0],'High sun':[166,52,0,0],'Sunset':[279,8,.97,0],'Overcast':[224,36,0,.95]};
+const lights={'Local sky':[166,52,0,0],'Dawn':[99,4,.91,0,.32,.4],'Morning':[121,24,.28,0],'High sun':[166,52,0,0],'Sunset':[279,8,.97,0,.18,.24],'Night':[180,34,0,0,.79,1],'Overcast':[224,36,0,.95]};
 let route,index=0,distance=0,cam={x:0,y:0,z:0,yaw:0,pitch:0,zoom:1},playing=false,looking=0,skyMode='Morning',chart=false,renderer,drag,last=0,dirty=true,elapsed=0,held=new Set(),free=false;
 const nearest=(x,y)=>ports.reduce((a,b)=>Math.hypot(b[1]-x,b[2]-y)<Math.hypot(a[1]-x,a[2]-y)?b:a)[0];
 function prepare(r){
@@ -23294,7 +23393,7 @@ function readWeather(){
 }
 const daytime=()=> {
  const l=straitLight();
- return [l.azimuth,42-31*l.twilight,l.twilight,0,l.night]
+ return [l.azimuth,42-31*l.twilight,l.twilight,0,l.night,l.darkness]
 };
 
 function label(id,text){if($(id).textContent!==text)$(id).textContent=text}
