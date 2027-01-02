@@ -32,10 +32,12 @@ def test_first_person():
             js("showPortLedger(false);state.hour=10;refresh()")
             view = page.frame_locator("#landscapeView")
             ready = "el('landscapeView')?.contentDocument?.getElementById('loading')?.hidden"
-            def expect_mount(key):
+            def expect_mount(key, canopy=False):
                 page.wait_for_function(
-                    """key => document.getElementById('landscapeView')?.contentDocument
-                        ?.body.dataset.mount === key""", arg=key)
+                    """([key, canopy]) => {
+                        const body = document.getElementById('landscapeView')?.contentDocument?.body
+                        return body?.dataset.mount === key && body.hasAttribute('data-canopy') === canopy
+                    }""", arg=[key, canopy])
 
             def expect_cabin(kind):
                 page.wait_for_function(
@@ -117,7 +119,7 @@ def test_first_person():
             assert view.locator("#place").inner_text() == "Railway"
             expect_cabin("train")
             js("state.travel.start=performance.now()-state.travel.animMs*.5")
-            expect_mount("stable-27")
+            expect_mount("stable-27", canopy=True)
             assert view.locator("#mode").text_content() == "Teal Dwarf Woolly Mammoth"
             assert view.locator("#cabin").is_hidden()
             js("state.travel.start=performance.now()-state.travel.animMs*.72")

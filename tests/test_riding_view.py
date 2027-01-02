@@ -54,7 +54,7 @@ def test_riding_view():
                             for(let n=0;n<data.length;n+=4)if(data[n+3]>100){area++;sum+=data[n]+data[n+1]+data[n+2]}
                             frames.push([area,sum])
                         }
-                        out.push([m.id,m.art,...frames])
+                        out.push([m.id,m.art,...frames,m.canopy])
                     }
                     if(gl.getError())throw Error('GPU error');
                     return out
@@ -69,9 +69,11 @@ def test_riding_view():
     # Identical species must still show coat and tack variation.
     for art in set(expected):
         assert len({row[2][1] for row in results if row[1] == art}) > 1, art
-    for index, (key, kind, forward, side, back) in enumerate(results):
+    covered = {8, 14, 15, 16, 17, 18, 19, 25, 26, 27, 28, 29}
+    for index, (key, kind, forward, side, back, canopy) in enumerate(results):
         prefix = "starter-" if index < 30 else "stable-"
         assert key == prefix + str(index % 30)
+        assert canopy == (index - 30 in covered), key
         assert kind == expected[index], key
         assert 300 < forward[0] < 4800, key
         assert side[0] == back[0] == 0, key
