@@ -4989,7 +4989,9 @@ const wet=f.water||f.shore>.55||/^(haifan_wetland|odiferae|nsj|gloom|southern_co
 const names=cold?['Clear','High cloud','Snow showers','Heavy snow']:dry?['Clear','Dry haze','Blowing dust','Dust storm']:wet?['Fair','Low mist','Steady rain','Heavy rain']:['Fair','Broken cloud','Showers','Squalls'];
 const strength=airLayer.fall(p,f),mix=Math.min(f.snow,f.rain)>.20&&strength>.13
 const fog=(wet?Math.max(0,Math.min(.9,(p-.32)*2.3)):Math.max(0,(p-.56)*.8))*(1-.75*f.lee)
-return {severity,name:mix?'Rain and snow':names[{Green:0,Yellow:1,Orange:2,Red:3}[severity]],rain:strength*f.rain,snow:strength*f.snow,dust:strength*f.dust,fog};
+return {severity,name:mix?'Rain and snow':names[{Green:0,Yellow:1,Orange:2,Red:3}[severity]],rain:strength*f.rain,snow:strength*f.snow,dust:strength*f.dust,fog,
+ cloud:Math.max(0,Math.min(1,(p-.34)*2.6))*(1-f.dust),
+ haze:f.dust*Math.max(0,Math.min(1,(p-.38)*1.84))};
 }
 // The nearest town is the reference for the outlook, even in a clear view.
 function updateSkyReading(place){
@@ -17291,19 +17293,20 @@ function leave(){a.restore()}
 function sample(x,y){return floor(limit(y,0,MAP_H-1))*MAP_W+floor(limit(x,0,MAP_W-1))}
 const sea=(x,y)=>heightData?.[sample(x,y)]===0
 // Smooth presentation only. Forecasts, encounter rolls and the game clock use skyReport.
-const skyFields=['rain','snow','dust','fog','damp','cover']
-let air=null
-function presentedWeather(place,p,clock){
+const skyFields=['rain','snow','dust','fog','damp','cover','cloud','haze']
+const localAir={}
+function presentedWeather(place,p,clock,channel=localAir){
+ let air=channel.air
  const fresh=skyReport(place,0,p)
  let damp=.23*fresh.rain,cover=.21*fresh.snow
  if(chartPrefs.weatherOverlays)for(const off of [1,3,7,12]){
   const past=skyReport(place,-off,p)
   damp+=past.rain*(.28-off*.014);cover+=past.snow*.24
  }
- const target={...fresh,damp:limit(damp),cover:limit(cover)}
+ const target={cloud:0,haze:0,...fresh,damp:limit(damp),cover:limit(cover)}
  if(!air||air.owner!==state){
-  nextStorm=clock+2.5;bolt=null
-  air={owner:state,time:clock,lead:{...target},values:{...target}}
+  if(channel===localAir){nextStorm=clock+2.5;bolt=null}
+  air=channel.air={owner:state,time:clock,lead:{...target},values:{...target}}
   return air.values
  }
  // Two cascaded low-pass stages. Integrating both stages together preserves the
@@ -17321,6 +17324,51 @@ function presentedWeather(place,p,clock){
  air.values.severity=fresh.severity
  return air.values
 }
+// Live views share the chart and soundscape's filter. A sightseeing camera gets
+// its own history so it cannot change the merchant's weather when it returns.
+function landscapeWeather(p,excursion,heading){
+ const clock=performance.now()/1000
+ const place=excursion?{region:nearestSkyRegion(p.x,p.y)}:chartWeatherCity(p)
+ const w=presentedWeather(place,p,clock,excursion||localAir)
+ if(!excursion)weather=w
+ const power=limit(chartPrefs.storm/100),moving=miniature.moving()
+ const effects=chartPrefs.weatherEvents&&moving?power:0
+ const over=chartPrefs.weatherOverlays?power:0
+ const gust=moving?.54+.26*sin(clock*.85)+.16*sin(clock*1.7)+.13*sin(clock*.21+1):0
+ const mist=chartPrefs.groundMist?w.fog*over:0
+ const storm=limit((w.rain+w.snow+w.dust+.47*w.cloud+.44*w.fog)*over)
+ const clouds=showChartClouds()?limit(chartPrefs.cloudOpacity/65,0,2.5):0
+ const flash=[0,0,0,0]
+ if(effects&&pref.flashes&&pref.animated&&miniature.quality()){
+  const local=excursion||localAir
+  const due=excursion?(local.due??clock+2.5):nextStorm
+  const active=w.rain>.57&&w.rain*effects>.23
+  if(active&&clock>=due){
+   const r=rand(floor(clock*7)+330),pan=r()*.94-.47,dist=.65+2.7*r()
+   const strike={start:clock,n:floor(r()*9000),dist,az:heading+pan*1.65,x:W*(.5+pan),y:H*(.28+r()*.43)}
+   const next=clock+7+10*r()
+   if(excursion){local.strike=strike;local.due=next}
+   else{bolt=strike;nextStorm=next}
+   thunder(dist/.343,pan*1.8,dist,strike.n%3)
+  }else if(excursion)local.due=active?due:max(due,clock+1.15)
+  else if(!active)nextStorm=max(nextStorm,clock+1.15)
+  const strike=excursion?local.strike:bolt
+  if(strike){
+   const age=clock-strike.start
+   if(age>=0&&age<.69){
+    flash[0]=strike.az??(strike.az=heading+(strike.x/max(1,W)-.5)*1.65)
+    flash[1]=ramp(0,.095,age)*limit(1-age/.69)**2*effects
+    flash[2]=strike.n;flash[3]=strike.dist
+   }
+  }
+ }
+ return {
+  events:[w.rain*effects,w.snow*effects,w.dust*effects,gust],
+  ground:[w.damp*over,w.cover*over,mist,w.haze*over],
+  sky:[storm,clouds,w.snow*over,w.rain*over],flash
+ }
+}
+
 function ramp(lo,hi,x){
  const u=limit((x-lo)/(hi-lo))
  return u*u*(3-2*u)
@@ -18590,7 +18638,7 @@ function mount(){
  document.addEventListener('visibilitychange',()=>{if(document.hidden)hush();else listen()})
 }
 document.addEventListener('DOMContentLoaded',mount)
-return {start,ground,refreshTerrain,landmarks,offshore,sky,camera,hud,audio,mix,travel,cinematic:()=>film,gust:()=>wind,watchLights:()=>pref.watchLights&&quality,watchMoving:()=>motion,birds:()=>pref.wildlife&&motion,currentWeather:()=>weather}
+return {landscapeWeather,start,ground,refreshTerrain,landmarks,offshore,sky,camera,hud,audio,mix,travel,cinematic:()=>film,gust:()=>wind,watchLights:()=>pref.watchLights&&quality,watchMoving:()=>motion,birds:()=>pref.wildlife&&motion,currentWeather:()=>weather}
 })()
 
 
@@ -21719,6 +21767,8 @@ uniform vec3 eye,sun;
 uniform vec2 fwd,lens,tilt,size;
 uniform float night,mirror,time,amber,storm,rail,air;
 uniform vec4 path;
+// Falling rain, snow, dust and wind. Damp ground, snow cover, mist and sand haze.
+uniform vec4 events,weatherGround,weatherSky,strike;
 uniform sampler2D elev,shore,atlas,grain,reflection,track,foliage;
 const vec2 world=vec2(1402.,1122.);
 float sat(float a){return clamp(a,0.,1.);}
@@ -21741,17 +21791,32 @@ float surfaceAt(vec2 p,float d){
  return h;
 }
 float noiseAt(vec2 p){return textureLod(grain,p/512.,0.).r;}
-vec3 horizon(){return mix(mix(vec3(.84,.882,.88),vec3(1.,.762,.52),amber),vec3(.58,.663,.698),storm);}
+vec3 horizon(){
+ vec3 air=mix(mix(vec3(.84,.882,.88),vec3(1.,.762,.52),amber),vec3(.49,.567,.638),storm);
+ air=mix(air,vec3(.79,.842,.89),weatherSky.z*.84);
+ air=mix(air,vec3(.81,.83,.816),weatherGround.z*.55);
+ return mix(air,vec3(.817,.619,.388),weatherGround.w);
+}
 vec3 mist(vec3 c,float d,vec3 ray){
  float light=pow(max(dot(ray,sun),0.),7.);
  vec3 haze=mix(vec3(.46,.625,.735),vec3(.76,.62,.535),amber);
  haze=mix(haze,horizon(),.17+.69*light+.2*storm);
- float fog=1.-exp(-d*(.0075+.018*storm)*clamp(1.-ray.z,.43,1.3));
+ float bank=weatherGround.z*(.5+.5*exp(-max(0.,ray.z*d)*.62));
+ if(weatherGround.w>.01&&events.z>.01){
+  vec2 pos=eye.xy+ray.xy*min(d,7.);
+  vec2 flow=vec2(.93,.26)*time;
+  float billow=noiseAt((pos-flow)*3.8)+.43*noiseAt((pos-flow*.68)*11.);
+  bank+=max(0.,billow-.42)*weatherGround.w*events.z*1.82;
+ }
+ float extinction=.0075+.029*storm+.096*bank+.117*weatherGround.w+.071*weatherSky.z;
+ haze=mix(haze,horizon(),sat(.74*bank+weatherGround.w+weatherSky.z*.73));
+ float fog=1.-exp(-d*extinction*clamp(1.-ray.z,.43,1.3));
  return mix(mix(c,haze,fog),horizon(),smoothstep(120.,218.,d));
 }
 vec3 grade(vec3 c){
  vec3 day=mix(c*vec3(1.02,1.,.966),vec3(dot(c,vec3(.22,.7,.08)))*.45+c*.5,storm*.77);
- return mix(day,day*vec3(.15,.26,.46)+vec3(.012,.03,.056),night);
+ vec3 tone=mix(day,day*vec3(.15,.26,.46)+vec3(.012,.03,.056),night);
+ return tone+strike.y*vec3(.41,.52,.69)*(.2+c*.62);
 }
 `;
 const quad=common+`
@@ -21767,6 +21832,23 @@ uniform vec2 course;
 uniform sampler2D windowWall,entryWall,leftWall,rightWall,finishes;
 in vec2 uv;
 out vec4 frag;
+vec2 bead(vec2 pane,float scale,float speed){
+ vec2 cell=pane*vec2(1.,.575)*scale;
+ vec2 key=floor(cell);
+ float n=fract(52.982*fract(dot(key,vec2(.06711,.005837))));
+ float age=fract(n*23.+time*speed*(.5+fract(n*27.)));
+ vec2 q=fract(cell)-vec2(.18+.64*fract(n*72.31),.15+.64*smoothstep(.24,.95,age));
+ q.x+=.017*sin(12.*q.y+n*41.);
+ float run=smoothstep(.23,.7,age);
+ float radius=(.049+.094*fract(n*19.17))*(.67+.33*run);
+ vec2 offset=q*vec2(1.,.9-.31*run)/radius;
+ float rim=length(offset);
+ float drop=1.-smoothstep(.69,1.1,rim);
+ float trail=(1.-smoothstep(.006,.029,abs(q.x)))*smoothstep(-.38,-.04,q.y)*step(q.y,0.)*run;
+ float shine=1.-smoothstep(.1,.46,length(offset-vec2(-.24,.35)));
+ float wet=smoothstep(.005,.12,age)*(1.-smoothstep(.79,.99,age))*smoothstep(.11,.59,n);
+ return wet*vec2(drop*.37+trail*.14+shine*.57,drop*(.34+.31*offset.y)+shine*.97+trail*.13);
+}
 float matte(vec3 color){return smoothstep(.045,.63,color.g-max(color.r,color.b));}
 void main(){
  vec2 u=uv*lens;
@@ -21797,7 +21879,13 @@ void main(){
   if(windowFace){
    col=textureLod(windowWall,st,0.).rgb;
    opacity-=matte(col);
-   if(opacity<.002)discard;
+   if(opacity<.002){
+    if(events.x<.008)discard;
+    vec2 glass=bead(st,37.,.32)+.68*bead(st+vec2(.18,.25),85.,.094);
+    if(glass.x<.01)discard;
+    vec3 light=vec3(.825,.912,1.)*(.94-.43*night+strike.y*.38);
+    frag=vec4(light*glass.y,glass.x*sqrt(events.x));return;
+   }
    col.g=min(col.g,max(col.r,col.b)+.018);
   }else if(!side)col=textureLod(entryWall,st,0.).rgb;
   else if(d.x>0.)col=textureLod(rightWall,st,0.).rgb;
@@ -22030,6 +22118,73 @@ void main(){
  if(panel.a<.002)discard;
  frag=vec4(panel.rgb*light,panel.a);
 }`;
+// Camera-local volume, world axes. Perspective, yaw, pitch and depth testing
+// put distant flakes behind terrain and let nearby drops cross the foreground.
+const fallVert=common+`
+uniform highp int phase;
+uniform float strength;
+out vec2 shape;
+out float density;
+out float depth;
+vec3 dice(float n){
+ vec3 p=fract(vec3(n)*vec3(.1031,.11369,.13787));
+ p+=dot(p,p.yzx+19.19);
+ return fract((p.xxy+p.yzz)*p.zyx);
+}
+void main(){
+ vec3 a=dice(float(gl_InstanceID+1+phase*7331)),b=dice(float(gl_InstanceID+9017));
+ bool rain=phase==0,snow=phase==1;
+ vec3 wind=vec3(.962,.275,0.);
+
+ float span=b.x<.44?2.15:5.8;
+ vec3 velocity=wind*(rain?.39:snow?.147:.69)*(.72+b.y*.56);
+ velocity.z=rain?-.92-b.z*.48:snow?-.095-b.z*.12:-.018;
+ // Integrate the chart's gust harmonics so changing wind does not reset particles.
+ float breeze=-.26*cos(time*.85)/.85-.16*cos(time*1.7)/1.7-.13*cos(time*.21+1.)/.21;
+ vec3 drift=velocity*time;
+ drift.xy+=velocity.xy*breeze*.45;
+ velocity.xy*=1.+(events.w-.54)*.45;
+ drift.xy+=wind.xy*(rain?.026:snow?.056:.16)*sin(time*1.65+a.y*3.);
+ if(!rain){
+  drift.x+=.056*sin(time*1.73+b.y*42.);
+  drift.z+=.027*sin(time*1.57+a.z*32.);
+ }
+ vec3 q=(fract(a+drift/span)-.5)*span;
+ float dist=length(q);
+ float fade=smoothstep(.065,.24,dist)*(1.-smoothstep(.39,.5,dist/span));
+ vec4 clip=view(eye+q);
+ if(fade<.001||clip.w<.045){gl_Position=vec4(2.,2.,2.,1.);return;}
+ vec2 corner=vec2(gl_VertexID%2,gl_VertexID/2)*2.-1.;
+ vec4 end=view(eye+q+velocity*.034);
+ vec2 slope=(end.xy*clip.w-clip.xy*end.w)*size*.5/(clip.w*clip.w);
+ float speed=length(slope);
+ vec2 axis=speed>.001?slope/speed:vec2(0.,1.);
+ float radius=clamp((.48+.75*b.y)*size.y/760.*(.42+.55/clip.w),.48,3.4);
+ float width=rain?clamp(radius*.82,.82,1.76):snow?radius*1.92:radius*1.32;
+ float len=rain?clamp(speed*.47,2.4,size.y*.053):snow?width+min(width*.42,speed*.09):width+min(6.,speed*.23);
+ vec2 delta=axis*(len*corner.y)+vec2(-axis.y,axis.x)*(width*corner.x);
+ clip.xy+=delta*(2./size)*clip.w;
+ gl_Position=clip;
+ shape=corner;depth=dist;
+ density=fade*(.52+.48*b.z)*strength;
+}`;
+const fallFrag=common+`
+uniform highp int phase;
+in vec2 shape;
+in float density,depth;
+out vec4 frag;
+void main(){
+ bool rain=phase==0,snow=phase==1;
+ float r=dot(shape,shape);
+ if(r>=1.)discard;
+ float weight=rain?(1.-shape.x*shape.x)*(.55+.45*shape.y)*(1.-r*r):1.-smoothstep(.06,1.,r);
+ vec3 color=rain?vec3(.81,.9,.99):snow?vec3(.965,.986,1.):vec3(.93,.705,.39);
+ color*=mix(vec3(1.),vec3(.45,.58,.79),night);
+ color+=strike.y*.33;
+ float opacity=rain?.68:snow?1.:.76;
+ frag=vec4(color,weight*opacity*density/(1.+.27*depth));
+}`;
+
 const skyFrag=common+`
 in vec2 uv;out vec4 frag;
 float bank(vec2 p){
@@ -22054,7 +22209,21 @@ void main(){
  cloud+=glow*.65;
  cloud*=1.-storm*.51;
  col+=smoothstep(.99982,.99991,l)*vec3(2.,1.7,1.4)*(1.-storm)*(1.-night);
- col=mix(col,cloud,thickness);
+ float opacity=weatherSky.y;
+ thickness=1.-pow(max(.0001,1.-thickness),opacity);
+ col=mix(col,cloud,thickness*min(opacity*2.,1.));
+ col=mix(col,horizon(),(1.-smoothstep(.045,.42,h))*storm*.72);
+ col=mix(col,horizon(),sat(weatherGround.w*(1.22-h*.87)+weatherGround.z*.35+weatherSky.z*.24));
+ if(strike.y>0.&&h>0.){
+  vec2 bearing=vec2(sin(strike.x),-cos(strike.x));
+  float face=max(0.,dot(dir.xy,bearing));
+  float x=dot(dir.xy,vec2(-bearing.y,bearing.x));
+  float s=strike.z;
+  float branch=x-.069*h-.064*(noiseAt(vec2(h*11.,s))-.5)-.029*(noiseAt(vec2(h*53.,s))-.5)-.011*(noiseAt(vec2(h*171.,s))-.5);
+  float line=exp(-abs(branch)*565.)+.29*exp(-abs(branch+.31*(h-.19))*490.)*(1.-smoothstep(.16,.195,h));
+  float light=.84*pow(face,7.)+line*face*face*3.*(1.-smoothstep(.25,.42,h))*(1.-smoothstep(2.5,3.,strike.w));
+  col+=vec3(.7,.81,1.)*light*strike.y;
+ }
  frag=vec4(grade(col),1.);
 }`;
 const landVert=common+`
@@ -22141,18 +22310,34 @@ void main(){
   earth=mix(earth,dirt,smoothstep(.09,.91,bed+fleck*.48));
   earth+=.12*(textureLod(grain,p*1.7,max(0.,log2(d*.86))).r-.5)*sat(1.-d/8.);
  }
+ // Wet soil and settled snow follow the same recent fronts as the chart.
+ float damp=weatherGround.x*(1.-snow);
+ float tracks=all(lessThan(abs(tc-.5),vec2(.498)))?trackData.g:0.;
+ float coat=weatherGround.y*smoothstep(-.24,.6,normal.z-.43+fleck*.59)*(1.-tracks*.41);
+ earth*=1.-.28*damp;
+ earth=mix(earth,vec3(.845,.892,.936)+fleck*.12,coat);
+ snow=max(snow,coat);
  float undergrowth=(1.-trackData.a)*(1.-smoothstep(.33,.48,max(abs(tc.x-.5),abs(tc.y-.5))));
  float shadow=max(slopes.z,undergrowth*1.6);
  earth*=1.-undergrowth*.31;
  float direct=max(0.,dot(normal,sun))*(1.-.8*shadow);
  vec3 warm=mix(vec3(.99,.944,.822),vec3(1.34,.831,.502),amber);
  vec3 lit=earth*(vec3(.422,.536,.671)+warm*(direct*1.14))*(1.-storm*.24);
+ float slick=pow(sat(1.-abs(dot(normal,ray))),4.);
+ lit+=damp*(.05+.29*slick)*smoothstep(.24,.77,blot+rough.g*.28)*horizon();
  lit+=snow*vec3(.08,.102,.156)*(1.-direct);
  if(water>.0&&mirror>0.){
   vec2 st=vec2(p.x,p.y*1.67);
   vec2 rip=(texture(grain,st*.061+vec2(.012,.01)*time).ba-.5)*.96+
            (texture(grain,st*.023-vec2(.005,.008)*time).gb-.5)*1.2+
            (texture(grain,st*.24+vec2(.04,.02)*time).ba-.5)*.4;
+  if(events.x>.001&&d<14.){
+   vec2 cell=p*9.;
+   vec2 center=fract(cell)-.5;
+   float age=fract(time*2.8+noiseAt(floor(cell))*29.);
+   float ring=(1.-smoothstep(.01,.086,abs(length(center)-.435*age)))*(1.-age);
+   rip+=center*ring*events.x*2.;
+  }
   float fresnel=pow(1.-sat(-ray.z),3.);
   vec2 offset=rip*vec2(.031,.084)/(1.+.045*d);
   vec3 ref=texture(reflection,gl_FragCoord.xy/size+offset).rgb;
@@ -22237,6 +22422,9 @@ void main(){
   leaf=mix(leaf,colour,foliageMask);
  }
  leaf=mix(leaf,vec3(dot(leaf,vec3(.25,.62,.13))),.11);
+ float tip=1.-fract(uv.y*6.);
+ float coat=smoothstep(.21,.93,tip+leaf.g*.55-.18)*weatherGround.y;
+ leaf=mix(leaf,vec3(.872,.91,.952),coat*.78);
  frag=vec4(grade(mist(leaf*tint,fog,vec3(fwd,0.))),coverage);
 }`;
 
@@ -22597,10 +22785,11 @@ function engine(){
   if(!gl.getProgramParameter(p,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(p));
   gl.useProgram(p);
   ['elev','shore','atlas','grain','reflection','track','foliage','windowWall','entryWall','leftWall','rightWall','finishes','mountArt','canopySilk','canopyFringe','backArt'].forEach((name,i)=>gl.uniform1i(gl.getUniformLocation(p,name),i));
-  let loc={};for(let key of ['eye','fwd','tilt','sun','time','size','lens','mirror','night','amber','storm','grid','path','rail','air','course','fit','coat','trim','stride','tone','rigging','overhead','covered','shoulder'])loc[key]=gl.getUniformLocation(p,key);
+  let loc={};for(let key of ['events','weatherGround','weatherSky','strike','strength','phase','eye','fwd','tilt','sun','time','size','lens','mirror','night','amber','storm','grid','path','rail','air','course','fit','coat','trim','stride','tone','rigging','overhead','covered','shoulder'])loc[key]=gl.getUniformLocation(p,key);
   return {p,loc}
  }
  let sky=program(quad,skyFrag),land=program(landVert,landFrag),trees=program(treeVert,treeFrag);
+ const falling=program(fallVert,fallFrag);
  const rig=program(fittingVert,fittingFrag),parts=fittings();
  const cabin=program(quad,cabinFrag),saddle=program(quad,saddleFrag);
  function hardware(verts){
@@ -22785,7 +22974,7 @@ function engine(){
   g.globalCompositeOperation="source-over";upload(5,trail);
   gl.bindBuffer(gl.ARRAY_BUFFER,instances);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(result),gl.DYNAMIC_DRAW);count=result.length/5
  }
- function draw(cam,route,skyMode,t,aboard,busy){
+ function draw(cam,route,skyMode,t,aboard,busy,wx){
   const riding=aboard&&route.kind==='ride'&&mount.back!==unavailable;
   const covered=riding&&mount.canopy&&!overhead;
   if(covered)loadCanopy();
@@ -22813,7 +23002,9 @@ function engine(){
     gl.uniform1f(l.mirror,m);gl.uniform1f(l.time,reducedMotion&&p===trees.p?0:t);
     let [a,e,warm,gloom]=skyMode;
     gl.uniform3f(l.sun,Math.sin(a*rad)*Math.cos(e*rad),-Math.cos(a*rad)*Math.cos(e*rad),Math.sin(e*rad));
-    gl.uniform1f(l.night,skyMode[4]||0);gl.uniform1f(l.amber,warm);gl.uniform1f(l.storm,gloom);
+    gl.uniform1f(l.night,skyMode[4]||0);gl.uniform1f(l.amber,warm);gl.uniform1f(l.storm,Math.max(gloom,wx.sky[0]));
+    gl.uniform4fv(l.events,wx.events);gl.uniform4fv(l.weatherGround,wx.ground);
+    gl.uniform4fv(l.weatherSky,wx.sky);gl.uniform4fv(l.strike,wx.flash);
     gl.uniform4fv(l.path,focus);gl.uniform1f(l.rail,+(route.kind==='train'));
    };
    gl.disable(gl.DEPTH_TEST);gl.bindVertexArray(null);
@@ -22828,6 +23019,20 @@ function engine(){
     gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);
     use(trees);gl.bindVertexArray(flora);gl.drawArraysInstanced(gl.TRIANGLE_STRIP,0,4,count);
     gl.disable(gl.BLEND)
+   }
+   // Draw the weather once, behind the cabin walls, mount and canopy.
+   if(m>0&&Math.max(...wx.events.slice(0,3))>.002){
+    gl.bindVertexArray(null);use(falling);gl.depthMask(false);
+    gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);
+    for(let k=0;k<3;k++){
+     const level=wx.events[k];
+     if(level<=.002)continue;
+     const amount=Math.sqrt(level);
+     gl.uniform1i(falling.loc.phase,k);
+     gl.uniform1f(falling.loc.strength,amount);
+     gl.drawArraysInstanced(gl.TRIANGLE_STRIP,0,4,Math.ceil([11200,7400,5800][k]*amount))
+    }
+    gl.disable(gl.BLEND);gl.depthMask(true)
    }
    // Composite after the world, never into the water reflection.
    if(m>0&&(inside||riding)){
@@ -23082,11 +23287,16 @@ function input(){
 // Live trips follow the current leg, including changes of transport. The
 // six scenic tours have a separate, local clock and never modify the save.
 let touring=false,legKey,lastLight=-Infinity,raf=0;
+let wasFalling=false;
+const outingAir={};
+function readWeather(){
+ return PassageWorld.landscapeWeather(cam,touring||free?outingAir:null,cam.yaw)
+}
 const daytime=()=> {
- const l=straitLight(),sky=skyReport(chartWeatherCity(cam),0,cam);
- const cloud=chartPrefs.weatherOverlays?clamp(sky.rain+sky.snow+sky.dust+.62*sky.fog):0;
- return [l.azimuth,42-31*l.twilight,l.twilight,cloud,l.night]
+ const l=straitLight();
+ return [l.azimuth,42-31*l.twilight,l.twilight,0,l.night]
 };
+
 function label(id,text){if($(id).textContent!==text)$(id).textContent=text}
 function locationMenu(){
  if(trip)return;
@@ -23171,6 +23381,10 @@ function frame(now){
  if(pane.hidden||document.hidden||chart||!renderer.available())return;
  if(renderer.soft&&!dirty&&now-last<120)return;
  if(trip)sampleTrip();
+ const wx=readWeather();
+ const falling=Math.max(wx.events[0],wx.events[1],wx.events[2])>.002;
+ if(falling||wasFalling||wx.flash[1])dirty=true;
+ wasFalling=falling;
  if(skyMode==='Local sky'&&now-lastLight>750){
   lastLight=now;const light=daytime();
   light[0]=Math.round(light[0]/4)*4;
@@ -23197,7 +23411,7 @@ function frame(now){
   let deg=((cam.yaw/rad%360)+360)%360;
   $('bearing').textContent=['N','NE','E','SE','S','SW','W','NW'][Math.round(deg/45)%8]+' · '+Math.floor(deg)+'°';
   $('ruler').style.backgroundPositionX=(-deg/45*65)+'px';
-  renderer.draw(cam,route,lights[skyMode],elapsed,!free,!!(drag||held.size||playing||trip));dirty=false
+  renderer.draw(cam,route,lights[skyMode],elapsed,!free,!!(drag||held.size||playing||trip||falling),wx);dirty=false
  }
 }
 function nextFrame(t){
