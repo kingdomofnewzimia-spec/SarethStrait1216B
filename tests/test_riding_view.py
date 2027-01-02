@@ -1,4 +1,4 @@
-"""Exercise the actual mounted camera at three headings for every portrait."""
+"""Verify forward, side, rear, saddle and full-length views for every mount."""
 
 import shutil
 from pathlib import Path
@@ -9,7 +9,7 @@ from playwright.sync_api import sync_playwright
 def test_riding_view():
     game = Path(__file__).resolve().parents[1] / "index.html"
     source = game.read_bytes().split(b"window.FirstPerson=(()=>{", 1)[1].decode()
-    registry = source[source.index("const ridingArt="):source.index("let mount=ridingMount")]
+    registry = source[source.index("const dorsalArt="):source.index("let mount=ridingMount")]
 
     def shader(name):
         return source.split(f"const {name}=", 1)[1].split("`", 2)[1]
@@ -32,27 +32,38 @@ def test_riding_view():
                     const loc=n=>gl.getUniformLocation(p,n);
                     gl.uniform2f(loc('course'),0,-1);gl.uniform2f(loc('tilt'),1,0);gl.uniform2f(loc('lens'),.865,.5);
                     gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL,true);
-                    const textures={};
-                    for(const [name,src] of Object.entries(ridingArt)){
+                    gl.uniform2f(loc('size'),c.width,c.height);
+                    gl.uniform1i(loc('backArt'),1);
+                    const textures={},bodies={};
+                    for(const [registry,images] of [[ridingArt,textures],[dorsalArt,bodies]])
+                    for(const [name,src] of Object.entries(registry)){
                         const im=new Image();im.src=src;await im.decode();
-                        gl.bindTexture(gl.TEXTURE_2D,textures[name]=gl.createTexture());
+                        gl.bindTexture(gl.TEXTURE_2D,images[name]=gl.createTexture());
+                        for(const axis of [gl.TEXTURE_WRAP_S,gl.TEXTURE_WRAP_T])
+                            gl.texParameteri(gl.TEXTURE_2D,axis,gl.CLAMP_TO_EDGE);
                         gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,im);
                         gl.generateMipmap(gl.TEXTURE_2D);
                     }
                     const out=[];
                     for(const mountSource of ['starter','stable'])for(let i=0;i<30;i++){
                         const m=ridingMount({mountSource,mountName:'duplicate',mountIndex:17,starterMountIndex:i,stableMountIndex:i});
-                        gl.bindTexture(gl.TEXTURE_2D,textures[m.art]);
-                        for(const k of ['coat','trim','fit','tone'])gl['uniform'+m[k].length+'fv'](loc(k),m[k]);
+                        gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D,bodies[m.back]);
+                        gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,textures[m.art]);
+                        for(const k of ['coat','trim','fit','tone','rigging','shoulder'])
+                            gl['uniform'+m[k].length+'fv'](loc(k),m[k]);
                         const data=new Uint8Array(c.width*c.height*4);
                         const frames=[];
-                        for(const angle of [0,Math.PI/2,Math.PI]){
+                        const down=-Math.PI/2;
+                        for(const [angle,pitch,high] of [[0,0,0],[Math.PI/2,0,0],[Math.PI,-1,0],[0,down,0],[0,down,1]]){
+                            gl.uniform2f(loc('tilt'),Math.cos(pitch),Math.sin(pitch));
+                            gl.uniform1f(loc('overhead'),high);
                             gl.uniform2f(loc('fwd'),Math.sin(angle),-Math.cos(angle));
                             gl.clear(gl.COLOR_BUFFER_BIT);gl.drawArrays(gl.TRIANGLES,0,3);
                             gl.readPixels(0,0,c.width,c.height,gl.RGBA,gl.UNSIGNED_BYTE,data);
                             let area=0,sum=0;
                             for(let n=0;n<data.length;n+=4)if(data[n+3]>100){area++;sum+=data[n]+data[n+1]+data[n+2]}
-                            frames.push([area,sum])
+                            const center=data[(56*192+96)*4+3];
+                            frames.push([area,sum,center])
                         }
                         out.push([m.id,m.art,...frames,m.canopy])
                     }
@@ -70,13 +81,16 @@ def test_riding_view():
     for art in set(expected):
         assert len({row[2][1] for row in results if row[1] == art}) > 1, art
     covered = {8, 14, 15, 16, 17, 18, 19, 25, 26, 27, 28, 29}
-    for index, (key, kind, forward, side, back, canopy) in enumerate(results):
+    for index, (key, kind, forward, side, back, seat, full, canopy) in enumerate(results):
         prefix = "starter-" if index < 30 else "stable-"
         assert key == prefix + str(index % 30)
         assert canopy == (index - 30 in covered), key
         assert kind == expected[index], key
         assert 300 < forward[0] < 4800, key
-        assert side[0] == back[0] == 0, key
+        assert side[0] == 0, key
+        assert back[0] > 1000 and back[2] > 240, (key, back)
+        assert seat[0] > 4000 and seat[2] > 240, (key, seat)
+        assert 450 < full[0] < 3800 and full[2] > 240, (key, full)
 
 
 if __name__ == "__main__":

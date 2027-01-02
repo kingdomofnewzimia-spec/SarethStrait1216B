@@ -38,6 +38,7 @@ def test_first_person():
                         const body = document.getElementById('landscapeView')?.contentDocument?.body
                         return body?.dataset.mount === key && body.hasAttribute('data-canopy') === canopy
                     }""", arg=[key, canopy])
+                assert view.locator("#mountView").is_visible() == bool(key)
 
             def expect_cabin(kind):
                 page.wait_for_function(
@@ -56,6 +57,8 @@ def test_first_person():
             expect_mount("starter-27")
             assert view.locator("#mode").inner_text() == "REED"
             assert view.locator("#cabin").is_hidden()
+            page.keyboard.press("c")
+            assert view.locator("#mountView").get_attribute("aria-pressed") == "true"
             view.locator("#next").click()
             expect_cabin("ferry")
             page.keyboard.press("c")
@@ -122,6 +125,11 @@ def test_first_person():
             expect_mount("stable-27", canopy=True)
             assert view.locator("#mode").text_content() == "Teal Dwarf Woolly Mammoth"
             assert view.locator("#cabin").is_hidden()
+            view.locator("#mountView").tap()
+            expect_mount("stable-27", canopy=False)
+            assert view.locator("#mountView").inner_text() == "Saddle"
+            view.locator("#mountView").tap()
+            expect_mount("stable-27", canopy=True)
             js("state.travel.start=performance.now()-state.travel.animMs*.72")
             page.wait_for_function("el('landscapeView')?.contentDocument?.getElementById('place').textContent==='Zeppelin'")
             expect_cabin("air")
